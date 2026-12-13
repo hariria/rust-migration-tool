@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@hono/node-server": "2.1.11",
-    "@vercel/board": "0.80.0",
+    "@rust-migration/jobs": "workspace:*",
     "hono": "5.0.2"
   },
   "devDependencies": {

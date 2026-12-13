@@ -1,4 +1,3 @@
-// Board labels are limited to 256 characters. Keep the URL safe to use in task text too.
 const repositoryPattern = /^https:\/\/[a-z0-9.-]+(?::\d+)?(?:\/[\w.-]+){2,}\/?$/i;
 
 export function parseRepository(body: unknown): string | undefined {
