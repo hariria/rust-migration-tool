@@ -34,6 +34,16 @@ importers:
         specifier: 24.19.5
         version: 24.19.5
 
+  apps/discovery:
+    dependencies:
+      '@rust-migration/jobs':
+        specifier: workspace:*
+        version: link:../../packages/jobs
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+
   packages/jobs:
     dependencies:
       '@libsql/client':

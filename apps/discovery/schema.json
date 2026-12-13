@@ -1,0 +1,193 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rust-migration.dev/schemas/discovery.json",
+  "title": "Discovery document",
+  "description": "What discovery owes planning: the codebase hierarchy, its routes, its shared utils and the slot a profiling step fills.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "generatedAt",
+    "source",
+    "summary",
+    "hierarchy",
+    "routes",
+    "utils",
+    "skippedFiles",
+    "profile"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "const": "0.1" },
+    "generatedAt": {
+      "type": "string",
+      "description": "UTC ISO 8601 timestamp, second precision, Z suffix. The only field that varies between runs over the same tree."
+    },
+    "source": {
+      "type": "object",
+      "required": ["repoUrl", "commit"],
+      "additionalProperties": false,
+      "properties": {
+        "repoUrl": { "type": ["string", "null"] },
+        "commit": { "type": ["string", "null"] }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "required": ["language", "files", "lines", "routes", "utils", "frameworks"],
+      "additionalProperties": false,
+      "properties": {
+        "language": { "const": "python" },
+        "files": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Parsed .py files, including test and migration modules. Files in skippedFiles are not counted."
+        },
+        "lines": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Total source lines of the parsed files."
+        },
+        "routes": { "type": "integer", "minimum": 0 },
+        "utils": { "type": "integer", "minimum": 0 },
+        "frameworks": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Sorted framework roots detected in unit effects and in the imports of files that declare routes."
+        }
+      }
+    },
+    "hierarchy": { "$ref": "#/$defs/node" },
+    "routes": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/route" },
+      "description": "Sorted by file, then line."
+    },
+    "utils": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/util" },
+      "description": "Sorted by usedBy descending, then id."
+    },
+    "skippedFiles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["file", "reason"],
+        "additionalProperties": false,
+        "properties": {
+          "file": { "type": "string" },
+          "reason": { "type": "string" }
+        }
+      },
+      "description": "Sorted by file. A file listed here is otherwise ignored."
+    },
+    "profile": {
+      "description": "Filled by a separate profiling step; null in this document.",
+      "type": "null"
+    },
+    "profileError": {
+      "type": "string",
+      "description": "Set by the caller when the profiling step ran and failed."
+    }
+  },
+  "$defs": {
+    "node": {
+      "type": "object",
+      "required": ["name", "path", "kind", "lines", "children"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Directory name, file name, or the class/function/method name."
+        },
+        "path": {
+          "type": "string",
+          "description": "POSIX path relative to the repo root; \"\" for the root dir. Class, function and method nodes carry their file's path."
+        },
+        "kind": { "enum": ["dir", "module", "class", "function", "method"] },
+        "lines": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "File lines for modules; endLine-startLine+1 for code nodes; the sum of children for dirs."
+        },
+        "children": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/node" },
+          "description": "Dirs first then modules, each by name; inside a module, by startLine. Test and migration modules have no children."
+        },
+        "role": {
+          "enum": ["test", "migration"],
+          "description": "Only on test and migration modules."
+        },
+        "id": {
+          "type": "string",
+          "description": "<file>::<Name>; only on class and function nodes."
+        },
+        "startLine": {
+          "type": "integer",
+          "description": "On class, function and method nodes."
+        },
+        "endLine": {
+          "type": "integer",
+          "description": "On class, function and method nodes."
+        }
+      }
+    },
+    "route": {
+      "type": "object",
+      "required": [
+        "framework",
+        "kind",
+        "pattern",
+        "methods",
+        "name",
+        "handler",
+        "handlerId",
+        "file",
+        "line"
+      ],
+      "properties": {
+        "framework": { "type": "string" },
+        "kind": { "enum": ["url", "endpoint", "include", "page-type"] },
+        "pattern": {
+          "type": ["string", "null"],
+          "description": "The literal first argument; verbatim source text when not a literal; null for page types."
+        },
+        "methods": {
+          "type": ["array", "null"],
+          "items": { "type": "string" },
+          "description": "Upper-cased methods for endpoints; null for Django URLs and page types."
+        },
+        "name": { "type": ["string", "null"] },
+        "handler": {
+          "type": ["string", "null"],
+          "description": "Verbatim source text of the view argument (string literals keep their quotes, e.g. \"\\\"api.urls\\\"\"), the include() target for includes, the function or class name otherwise."
+        },
+        "handlerId": {
+          "type": ["string", "null"],
+          "description": "Unit id of the handler, or null for includes and unresolved targets."
+        },
+        "file": { "type": "string" },
+        "line": { "type": "integer" },
+        "template": {
+          "type": ["string", "null"],
+          "description": "Wagtail page types only."
+        },
+        "fields": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Wagtail page types only: attributes assigned from StreamField/RichTextField, sorted."
+        }
+      }
+    },
+    "util": {
+      "type": "object",
+      "required": ["id", "file", "why", "usedBy"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "file": { "type": "string" },
+        "why": { "enum": ["module-name", "pure-function"] },
+        "usedBy": { "type": "integer", "minimum": 0 }
+      }
+    }
+  }
+}
