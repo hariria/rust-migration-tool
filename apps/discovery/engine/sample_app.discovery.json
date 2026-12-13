@@ -49,7 +49,9 @@
             "children": [],
             "id": "pricing.py::round_money",
             "startLine": 5,
-            "endLine": 7
+            "endLine": 7,
+            "dependsOn": [],
+            "hazards": ["round_half_even"]
           },
           {
             "name": "line_total",
@@ -59,7 +61,9 @@
             "children": [],
             "id": "pricing.py::line_total",
             "startLine": 10,
-            "endLine": 15
+            "endLine": 15,
+            "dependsOn": ["pricing.py::round_money"],
+            "tests": ["tests/test_pricing.py::test_line_total"]
           },
           {
             "name": "bucket",
@@ -69,7 +73,10 @@
             "children": [],
             "id": "pricing.py::bucket",
             "startLine": 18,
-            "endLine": 20
+            "endLine": 20,
+            "dependsOn": [],
+            "tests": ["tests/test_pricing.py::test_bucket"],
+            "hazards": ["modulo_sign"]
           },
           {
             "name": "to_json",
@@ -79,7 +86,9 @@
             "children": [],
             "id": "pricing.py::to_json",
             "startLine": 23,
-            "endLine": 25
+            "endLine": 25,
+            "dependsOn": [],
+            "hazards": ["json_format"]
           }
         ]
       },
@@ -116,7 +125,8 @@
             ],
             "id": "report.py::Invoice",
             "startLine": 8,
-            "endLine": 15
+            "endLine": 15,
+            "dependsOn": ["pricing.py::line_total"]
           },
           {
             "name": "print_report",
@@ -126,7 +136,8 @@
             "children": [],
             "id": "report.py::print_report",
             "startLine": 18,
-            "endLine": 20
+            "endLine": 20,
+            "dependsOn": []
           },
           {
             "name": "stamp",
@@ -136,7 +147,8 @@
             "children": [],
             "id": "report.py::stamp",
             "startLine": 23,
-            "endLine": 25
+            "endLine": 25,
+            "dependsOn": []
           },
           {
             "name": "fetch_rates",
@@ -146,7 +158,8 @@
             "children": [],
             "id": "report.py::fetch_rates",
             "startLine": 28,
-            "endLine": 31
+            "endLine": 31,
+            "dependsOn": []
           },
           {
             "name": "refresh",
@@ -156,7 +169,8 @@
             "children": [],
             "id": "report.py::refresh",
             "startLine": 34,
-            "endLine": 36
+            "endLine": 36,
+            "dependsOn": ["report.py::fetch_rates"]
           }
         ]
       },
@@ -181,7 +195,9 @@
             "children": [],
             "id": "utils.py::slug",
             "startLine": 4,
-            "endLine": 6
+            "endLine": 6,
+            "dependsOn": [],
+            "hazards": ["whitespace_split"]
           }
         ]
       },
@@ -199,7 +215,8 @@
             "children": [],
             "id": "views.py::home",
             "startLine": 7,
-            "endLine": 8
+            "endLine": 8,
+            "dependsOn": []
           },
           {
             "name": "order_detail",
@@ -209,7 +226,9 @@
             "children": [],
             "id": "views.py::order_detail",
             "startLine": 11,
-            "endLine": 12
+            "endLine": 12,
+            "dependsOn": ["pricing.py::line_total", "utils.py::slug"],
+            "hazards": ["percent_format"]
           }
         ]
       },
@@ -227,7 +246,8 @@
             "children": [],
             "id": "web.py::health",
             "startLine": 7,
-            "endLine": 8
+            "endLine": 8,
+            "dependsOn": []
           }
         ]
       }

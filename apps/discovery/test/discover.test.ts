@@ -100,17 +100,27 @@ test("sendToPlanning posts the document or does nothing", async (t) => {
   assert.deepEqual(await sendToPlanning(document, undefined), { sent: false });
 
   const bodies: unknown[] = [];
+  const plan = {
+    planId: "plan-1",
+    tasks: [{ id: "step-1" }],
+    board: { taskIds: { "step-1": "2" } },
+  };
   const server = createServer((req, res) => {
     if (req.url === "/fail") {
       res.writeHead(500).end("nope");
       return;
     }
+    if (req.url === "/unpublished") {
+      res.writeHead(200).end('{"board":null}');
+      return;
+    }
+    assert.equal(req.headers.authorization, "Bearer planning-key");
     let body = "";
     req.on("data", (chunk) => (body += chunk));
     req.on("end", () => {
       bodies.push(JSON.parse(body));
       res.writeHead(200, { "Content-Type": "application/json" });
-      res.end("{}");
+      res.end(JSON.stringify(plan));
     });
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -119,10 +129,12 @@ test("sendToPlanning posts the document or does nothing", async (t) => {
   assert.ok(address && typeof address === "object");
   const base = `http://127.0.0.1:${address.port}`;
 
-  assert.deepEqual(await sendToPlanning(document, base), {
+  assert.deepEqual(await sendToPlanning(document, base, "planning-key"), {
     sent: true,
     status: 200,
+    plan,
   });
   assert.deepEqual(bodies, [document]);
   await assert.rejects(sendToPlanning(document, `${base}/fail`), /HTTP 500/);
+  await assert.rejects(sendToPlanning(document, `${base}/unpublished`), /confirm Board/);
 });

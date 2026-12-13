@@ -44,8 +44,14 @@ export async function runOnce(options: {
     const { document, documentPath } = await discoverFn(job.repoUrl, {
       jobId: job.jobId,
     });
-    await sendFn(document);
-    await queue.complete(job);
+    if (!renewing || !(await queue.renew(job, CLAIM_SECONDS))) {
+      throw new Error("Discovery lease lost before planning");
+    }
+    const result = await sendFn(document);
+    if (!result.sent) throw new Error("Planning URL is missing");
+    if (!(await queue.complete(job, result.plan))) {
+      throw new Error("Discovery lease lost before recording the plan");
+    }
     return {
       jobId: job.jobId,
       repoUrl: job.repoUrl,

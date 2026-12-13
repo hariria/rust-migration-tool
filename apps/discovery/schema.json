@@ -81,8 +81,8 @@
       "description": "Sorted by file. A file listed here is otherwise ignored."
     },
     "profile": {
-      "description": "Filled by a separate profiling step; null in this document.",
-      "type": "null"
+      "description": "Optional profiling output. Null when profiling did not run or failed.",
+      "type": ["object", "null"]
     },
     "profileError": {
       "type": "string",
@@ -120,6 +120,21 @@
         "id": {
           "type": "string",
           "description": "<file>::<Name>; only on class and function nodes."
+        },
+        "dependsOn": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "IDs of referenced repository functions and classes. Older reports omit this field."
+        },
+        "tests": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Test cases covering the unit."
+        },
+        "hazards": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Python behaviors to check for parity when porting the unit."
         },
         "startLine": {
           "type": "integer",

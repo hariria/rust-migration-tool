@@ -108,8 +108,12 @@ test("expired leases are reclaimable and an old attempt cannot finish or renew",
   assert.equal(second.attempt, 2);
   assert.equal(await queue.fail(first, "Old attempt"), false);
   assert.equal(await queue.renew(first), false);
-  assert.equal(await queue.complete(first), false);
-  assert.equal(await queue.complete(second), true);
+  assert.equal(await queue.complete(first, { planId: "stale" }), false);
+  assert.equal((await queue.get(first.jobId))?.plan, null);
+  assert.equal(await queue.complete(second, { planId: "current" }), true);
+  assert.equal(await queue.complete(first, { planId: "stale" }), false);
+  const reader = await db.connect();
+  assert.deepEqual((await reader.get(second.jobId))?.plan, { planId: "current" });
   assert.equal(await queue.complete(second), false);
 });
 

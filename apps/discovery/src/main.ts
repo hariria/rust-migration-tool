@@ -16,6 +16,11 @@ if (serverEnabled && (!Number.isInteger(port) || port < 1 || port > 65535)) {
   throw new Error("DISCOVERY_PORT must be an integer between 1 and 65535, or 0/off to disable");
 }
 
+if (env.TURSO_DATABASE_URL && (!env.PLANNING_URL?.trim() || !env.PLANNING_API_KEY?.trim())) {
+  throw new Error("Set PLANNING_URL and PLANNING_API_KEY before polling the hosted queue");
+}
+env.PLANNING_URL ||= `http://127.0.0.1:${env.PORT ?? 3000}/planning`;
+
 function queueConfig(): { url: string; authToken?: string } {
   const url = env.TURSO_DATABASE_URL?.trim();
   if (url) {

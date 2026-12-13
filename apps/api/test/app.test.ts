@@ -126,6 +126,9 @@ test("request logs omit the bearer token, query string, and repository URL", asy
 test("failed database writes return 503 without disclosing the database error", async () => {
   const app = configureApi(new Hono(), {
     jobs: {
+      async get() {
+        return null;
+      },
       async enqueue() {
         throw new Error("private details");
       },

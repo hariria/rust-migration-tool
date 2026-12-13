@@ -63,6 +63,20 @@ class DiscoverTest(unittest.TestCase):
         self.assertEqual(self.units["pricing.py::round_money"]["usedBy"], 1)
         self.assertEqual(self.units["utils.py::slug"]["usedBy"], 1)
 
+    def test_planning_inputs(self):
+        nodes = {
+            node["id"]: node
+            for module in self.doc["hierarchy"]["children"]
+            if module["kind"] == "module"
+            for node in module["children"]
+        }
+        self.assertEqual(set(nodes), set(self.units))
+        for uid, node in nodes.items():
+            self.assertEqual(node["dependsOn"], self.units[uid]["dependsOn"])
+            self.assertNotIn("signature", node)
+        self.assertEqual(nodes["pricing.py::round_money"]["hazards"], ["round_half_even"])
+        self.assertEqual(nodes["pricing.py::line_total"]["tests"], ["tests/test_pricing.py::test_line_total"])
+
     def test_hazards(self):
         kinds = {
             uid: [h["kind"] for h in unit["hazards"]]
