@@ -1,6 +1,6 @@
 # Rust migration tool
 
-The Hono API in `apps/api` takes a repository URL and creates a [Vercel Board task](https://vercel.com/docs/board/sdk#tasks) for a Rust migration. A separate worker must claim the task and perform the migration. The API never clones or modifies the submitted repository.
+The [Hono API](apps/api/src/api.ts) accepts a repository URL and inserts a job into SQLite. Discovery is a separate service that claims jobs directly from the database as capacity becomes available. The API never clones or modifies a repository. New requests go to the `jobs` table. Existing Vercel Board tasks stay on the Board.
 
 ## Run locally
 
@@ -11,65 +11,89 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-The API listens on `127.0.0.1:3000` and saves tasks in `apps/api/.board/` using the SDK's SQLite backend. No Vercel credentials are needed. To view the saved tasks, run `pnpm board:local` and open [the local inspector](http://127.0.0.1:4100).
-
-In another terminal, submit a migration request.
+By default the API listens on `127.0.0.1:3000` and uses `apps/api/migration-jobs.sqlite`. It creates the schema on first use. Run this in another terminal to queue a job and inspect the file.
 
 ```sh
 curl -i http://127.0.0.1:3000/migrate \
   -H 'Content-Type: application/json' \
   -H 'Idempotency-Key: example-1' \
   -d '{"repoUrl":"https://github.com/vercel/examples"}'
+
+sqlite3 apps/api/migration-jobs.sqlite 'SELECT id, repo_url, status, attempts FROM jobs'
 ```
 
-The API returns `202 Accepted` after Board saves the task. An example response follows.
+## HTTP API
+
+`POST /migrate` returns `202 Accepted` after the database acknowledges the write. A new job looks like this.
 
 ```json
 {
-  "taskId": "2",
-  "channel": "migrations",
+  "jobId": "b37ac277-f3d3-4854-9dc8-a4cb4c722b05",
   "repoUrl": "https://github.com/vercel/examples",
-  "status": "ready"
+  "status": "queued"
 }
 ```
 
 - Send an HTTPS repository URL with an owner and repository name. Nested groups and a `.git` suffix are supported. Omit credentials, query strings, and fragments. The URL can be up to 256 characters and the JSON body up to 4 KiB.
-- Reuse the optional `Idempotency-Key` header for retries. Keys accept 1–128 letters, digits, dots, underscores, colons, or hyphens. Reusing a key for another repository or channel returns `409`.
-- Workers can select tasks by `kind=rust-migration` and read the URL from `repo_url`. The API posts as `migration-api` with `noSync` enabled to keep these threads off other connected platforms.
-- `GET /health` checks the HTTP service. The `X-Request-Id` response header matches the JSON request log, which includes method, path, status, and duration.
+- Reuse the optional `Idempotency-Key` header for retries, including after a timeout or `503`. A matching retry returns the original ID and current status, even after completion. Reusing the key with another URL returns `409`. Omitting the key creates a new job on every submission. Keys accept 1–128 letters, digits, dots, underscores, colons, or hyphens.
+- Send `Authorization: Bearer <MIGRATE_API_KEY>` when authentication is enabled. Keep this key on the calling server. The `X-Request-Id` response header matches the JSON request log.
+- `GET /health` is public and checks HTTP liveness only. A missing or unavailable remote queue causes valid, authenticated migration requests to return `503`.
 
-## Connect a team board
+## Discovery
 
-Copy `apps/api/.env.example` to `apps/api/.env` for local configuration, or set the following environment variables on the server.
+Both processes must use the same database. For local development use an absolute path to the same file on the same machine. For production give Discovery its own read/write token for the same Turso database. Keep these credentials out of migration requests.
 
-| Variable          | Purpose                                                                                                                           |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `BOARD_MODE`      | Set to `vercel` to use the team's Board. Defaults to `local` in development and `vercel` on Vercel or when `NODE_ENV=production`. |
-| `MIGRATE_API_KEY` | A private bearer key for callers of `POST /migrate`. Required in `vercel` mode and optional locally.                              |
-| `VERCEL_ORG_ID`   | The Vercel team ID if the SDK cannot infer it from a linked project or deployment.                                                |
-| `BOARD_TOKEN`     | Server credential for Board when deployment OIDC or a Vercel CLI login is unavailable.                                            |
-| `BOARD_NAME`      | Optional existing board name. Omit to use the team's default.                                                                     |
-| `BOARD_CHANNEL`   | Task channel. Defaults to `migrations`.                                                                                           |
-| `CORS_ORIGINS`    | Comma-separated browser origins. Defaults to `http://localhost:5173,http://localhost:3000`.                                       |
-| `PORT`            | HTTP port. Defaults to `3000`.                                                                                                    |
+TypeScript services in this workspace can depend on `@rust-migration/jobs` via `workspace:*`. Open one queue per process and claim once per available slot.
 
-The standalone server listens on all interfaces in `vercel` mode. Use HTTPS when exposing it to clients. Send `Authorization: Bearer <MIGRATE_API_KEY>` with each migration request. Keep the [Board credentials](https://vercel.com/docs/board/sdk#authentication) on the server and grant its identity access to create tasks in the destination channel.
+```ts
+import { openJobQueue } from "@rust-migration/jobs";
 
-## Deploy to Vercel
+const queue = await openJobQueue({
+  url: process.env.TURSO_DATABASE_URL!,
+  authToken: process.env.TURSO_AUTH_TOKEN!,
+});
+// For a local file, use { url: "file:///absolute/path/to/migration-jobs.sqlite" }.
 
-The `rust-migration-tool-api` project uses the Hono preset, Node.js 24, and `apps/api` as its root directory. Include files outside that directory so pnpm can use the workspace lockfile. [Vercel's Hono builder](https://vercel.com/docs/frameworks/backend/hono) loads the default export from `dist/app.js` after `pnpm run build`. The standalone server in `src/index.ts` is only for running Node directly.
+const job = await queue.claim("discovery-1");
+if (job) {
+  // Hand job.jobId and job.repoUrl to the migration executor.
+  // While running, periodically call await queue.renew(job).
+  // On success call await queue.complete(job).
+  // On terminal failure call await queue.fail(job, "Short diagnostic").
+}
+```
 
-For automatic deployments, connect `hariria/rust-migration-tool` under the project's Git settings and select `main` as the production branch. Vercel then deploys pushes to `main` to production and creates previews for pushes to other branches.
+- `claim(workerId, seconds = 300)` atomically selects the oldest queued job or expired claim and marks it `running`. If it returns `null`, back off before polling again. The database stores timestamps as Unix seconds.
+- Renew before the five-minute lease expires, for example once per minute. `renew`, `complete`, and `fail` return `false` if the job is no longer yours. Stop working on that attempt if this happens. Call `queue.close()` on shutdown.
+- If a worker disappears, the next claim after expiry increments `attempts`. Delivery is at least once, so use the stable job ID to deduplicate external side effects. Both `completed` and `failed` are terminal. Use a new key for an intentional rerun.
+- For Discovery implementations in another language, use the [schema and SQL](packages/jobs/src/index.ts). Keep selection and claim in one `UPDATE ... RETURNING`. Match the job ID, worker ID, attempt number, running status and unexpired lease on every renewal or completion.
 
-Configure separate sensitive `MIGRATE_API_KEY` values for Production and Preview. Board uses the deployment's OIDC identity. Keep the SQLite backend for local development. Check [production health](https://rust-migration-tool-api.vercel.app/health) after a deploy without creating a migration task.
+## Configuration and deployment
+
+For local overrides copy [apps/api/.env.example](apps/api/.env.example) to `apps/api/.env`. The standalone server binds to all interfaces when an API key is set. Use HTTPS when exposing it to clients.
+
+| Variable             | Purpose                                                                                                 |
+| -------------------- | ------------------------------------------------------------------------------------------------------- |
+| `SQLITE_PATH`        | Local file path relative to the API directory or an absolute path. Defaults to `migration-jobs.sqlite`. |
+| `TURSO_DATABASE_URL` | Shared database URL, such as `libsql://example.turso.io`. Required on Vercel.                           |
+| `TURSO_AUTH_TOKEN`   | Server-side database credential. Set together with the URL.                                             |
+| `MIGRATE_API_KEY`    | Required for Turso, Vercel, and `NODE_ENV=production`. Optional for local development.                  |
+| `CORS_ORIGINS`       | Comma-separated browser origins. Defaults to `http://localhost:5173,http://localhost:3000`.             |
+| `PORT`               | Standalone HTTP port. Defaults to `3000`.                                                               |
+
+The `rust-migration-tool-api` project uses the [Hono preset](https://vercel.com/docs/frameworks/backend/hono), Node.js 24 and `apps/api` as its root. Include files outside that directory. The build compiles the jobs package and the API, then Vercel loads `dist/app.js`. The standalone server in `src/index.ts` is for running Node directly.
+
+Connect [Turso Cloud](https://vercel.com/marketplace/tursocloud/database) to Production and verify both Turso variables before deploying. Configure separate sensitive `MIGRATE_API_KEY` values for Production and Preview. Leave Preview disconnected or give it a separate test database so preview requests never reach production Discovery workers. Vercel deployments never fall back to a local file.
+
+For automatic deployments connect `hariria/rust-migration-tool` in the project's Git settings and select `main` as the production branch. Vercel then deploys pushes to `main` to production and creates previews for pushes to other branches. Check [production health](https://rust-migration-tool-api.vercel.app/health) after deployment.
 
 ## Workspace commands
 
-| Command          | Operation                                                                         |
-| ---------------- | --------------------------------------------------------------------------------- |
-| `pnpm check`     | Check formatting, imports, and lint rules with Biome.                             |
-| `pnpm format`    | Apply Biome formatting.                                                           |
-| `pnpm typecheck` | Check the app and tests with TypeScript 7.0.                                      |
-| `pnpm test`      | Run the Node test suite with an in-memory Board and a simulated upstream failure. |
-| `pnpm build`     | Compile the app to `apps/api/dist` through Turborepo.                             |
-| `pnpm start`     | Run the compiled API.                                                             |
+| Command          | Operation                                             |
+| ---------------- | ----------------------------------------------------- |
+| `pnpm check`     | Check formatting, imports, and lint rules with Biome. |
+| `pnpm format`    | Apply Biome formatting.                               |
+| `pnpm typecheck` | Check both packages and tests with TypeScript 7.0.    |
+| `pnpm test`      | Run the HTTP and SQLite queue tests.                  |
+| `pnpm build`     | Compile both packages through Turborepo.              |
+| `pnpm start`     | Run the compiled API.                                 |

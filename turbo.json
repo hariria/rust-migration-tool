@@ -1,11 +1,13 @@
 {
   "$schema": "https://turborepo.com/schema.json",
+  "globalDependencies": ["tsconfig.base.json"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
       "outputs": ["dist/**"]
     },
     "dev": {
+      "dependsOn": ["^build"],
       "cache": false,
       "persistent": true,
       "passThroughEnv": [
@@ -13,10 +15,10 @@
         "PORT",
         "CORS_ORIGINS",
         "MIGRATE_API_KEY",
-        "BOARD_*",
-        "VERCEL",
-        "VERCEL_ORG_ID",
-        "VERCEL_OIDC_TOKEN"
+        "SQLITE_PATH",
+        "TURSO_DATABASE_URL",
+        "TURSO_AUTH_TOKEN",
+        "VERCEL"
       ]
     },
     "typecheck": {

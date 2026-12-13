@@ -1,4 +1,4 @@
-import { type Board, BoardError } from "@vercel/board";
+import type { JobQueue } from "@rust-migration/jobs";
 import type { Hono } from "hono";
 import { bearerAuth } from "hono/bearer-auth";
 import { bodyLimit } from "hono/body-limit";
@@ -8,26 +8,18 @@ import { requestId } from "hono/request-id";
 import { secureHeaders } from "hono/secure-headers";
 import { parseRepository } from "./repository.ts";
 
-const conflictingKey = { error: "Idempotency-Key already used for another migration" };
+const unavailable = { error: "Migration queue unavailable" };
 
 export type AppOptions = {
-  board: Board;
-  channel?: string;
+  jobs: Pick<JobQueue, "enqueue"> | undefined;
   origins?: string[];
   apiKey?: string;
 };
 
 export function configureApi(
   app: Hono,
-  {
-    board,
-    channel = "migrations",
-    origins = ["http://localhost:5173", "http://localhost:3000"],
-    apiKey,
-  }: AppOptions,
+  { jobs, origins = ["http://localhost:5173", "http://localhost:3000"], apiKey }: AppOptions,
 ) {
-  const migrations = board.as("migration-api");
-
   app.use(requestId());
   app.use(async (c, next) => {
     const start = performance.now();
@@ -87,31 +79,29 @@ export function configureApi(
         return c.json({ error: "Invalid Idempotency-Key" }, 400);
       }
 
-      const { task } = await migrations.tasks.create(channel, {
-        text: `Migrate ${repoUrl} to Rust`,
-        labels: { kind: "rust-migration", repo_url: repoUrl },
-        noSync: true,
-        id: key ? `migrate:${key}` : undefined,
-      });
-      // Board can return the original task when a caller reuses a key with a new payload.
-      if (task.labels.repo_url !== repoUrl || task.channel !== channel) {
-        return c.json(conflictingKey, 409);
+      if (!jobs) return c.json(unavailable, 503);
+      try {
+        const job = await jobs.enqueue(repoUrl, key);
+        if (!job) {
+          return c.json({ error: "Idempotency-Key already used for another migration" }, 409);
+        }
+        return c.json(job, 202);
+      } catch (error) {
+        console.error(
+          JSON.stringify({
+            requestId: c.var.requestId,
+            error: error instanceof Error ? error.name : "Database error",
+          }),
+        );
+        return c.json(unavailable, 503);
       }
-      return c.json({ taskId: task.id, channel, repoUrl, status: task.task?.state }, 202);
     },
   );
 
   app.notFound((c) => c.json({ error: "Route not found" }, 404));
   app.onError((error, c) => {
     if (error instanceof HTTPException) return error.getResponse();
-    const code = error instanceof BoardError ? error.code : error.name;
-    console.error(JSON.stringify({ requestId: c.var.requestId, error: code }));
-    if (error instanceof BoardError) {
-      if (error.code === "duplicate_id") {
-        return c.json(conflictingKey, 409);
-      }
-      return c.json({ error: "Could not create the migration task on Vercel Board" }, 502);
-    }
+    console.error(JSON.stringify({ requestId: c.var.requestId, error: error.name }));
     return c.json({ error: "Internal server error" }, 500);
   });
 

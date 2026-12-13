@@ -1,58 +1,44 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
-import { board } from "@vercel/board";
-import { local } from "@vercel/board/backend-local";
+import { openJobQueue } from "@rust-migration/jobs";
 import { Hono } from "hono";
 import { type AppOptions, configureApi } from "../src/api.ts";
 
 const repoUrl = "https://github.com/example/project";
 
-function setup(t: TestContext, options: Omit<AppOptions, "board"> = {}) {
-  const backend = local({ memory: true });
-  t.after(() => backend.close());
-  const client = board({ backend });
-  const app = configureApi(new Hono(), { board: client, ...options });
+async function setup(t: TestContext, options: Omit<AppOptions, "jobs"> = {}) {
+  const jobs = await openJobQueue({ url: "file::memory:" });
+  t.after(() => jobs.close());
+  const app = configureApi(new Hono(), { jobs, ...options });
   const post = (url = repoUrl, headers: Record<string, string> = {}) =>
     app.request("/migrate", {
       method: "POST",
       headers: { "Content-Type": "application/json", ...headers },
       body: JSON.stringify({ repoUrl: url }),
     });
-  return { app, client, post };
+  return { app, jobs, post };
 }
 
-test("a migration creates a ready Board task that a worker can claim", async (t) => {
-  const { client, post } = setup(t);
+test("a migration queues one job until Discovery asks for work", async (t) => {
+  const { jobs, post } = await setup(t);
   const response = await post(`${repoUrl}/`);
   assert.equal(response.status, 202);
-  const { tasks } = await client.tasks.list({ channel: "migrations" });
-  assert.equal(tasks.length, 1);
-  const task = tasks[0]?.message;
-  assert.ok(task);
-  assert.deepEqual(await response.json(), {
-    taskId: task.id,
-    channel: "migrations",
-    repoUrl,
-    status: "ready",
-  });
-  assert.equal(task.labels.kind, "rust-migration");
-  assert.equal(task.labels.repo_url, repoUrl);
-  assert.equal(task.noSync, true);
-  assert.ok(task.text.includes(repoUrl));
-  const claim = await client.as("migration-api").tasks.claim(task.id);
-  assert.equal(claim.task.id, task.id);
+  const claim = await jobs.claim("discovery-1");
+  assert.ok(claim);
+  assert.equal(claim.repoUrl, repoUrl);
+  assert.deepEqual(await response.json(), { jobId: claim.jobId, repoUrl, status: "queued" });
+  assert.equal(await jobs.claim("discovery-2"), null);
 });
 
-test("nested GitLab paths and .git clone URLs work with a custom channel", async (t) => {
-  const { post, client } = setup(t, { channel: "team/rust" });
+test("nested GitLab paths and .git clone URLs are preserved", async (t) => {
+  const { post, jobs } = await setup(t);
   const url = "https://gitlab.com/example/group/project.git";
   assert.equal((await post(url)).status, 202);
-  const { tasks } = await client.tasks.list({ channel: "team/rust" });
-  assert.equal(tasks[0]?.message.labels.repo_url, url);
+  assert.equal((await jobs.claim("discovery"))?.repoUrl, url);
 });
 
-test("a retry returns the original task and rejects a conflicting URL", async (t) => {
-  const { post, client } = setup(t);
+test("a retry returns the original job and rejects a conflicting URL", async (t) => {
+  const { post, jobs } = await setup(t);
   const headers = { "Idempotency-Key": "import-123" };
   const first = await post(repoUrl, headers);
   const retry = await post(repoUrl, headers);
@@ -60,11 +46,12 @@ test("a retry returns the original task and rejects a conflicting URL", async (t
   assert.deepEqual(await retry.json(), await first.json());
   assert.equal((await post(`${repoUrl}-other`, headers)).status, 409);
   assert.equal((await post(repoUrl, { "Idempotency-Key": "two words" })).status, 400);
-  assert.equal((await client.tasks.list()).tasks.length, 1);
+  assert.ok(await jobs.claim("discovery"));
+  assert.equal(await jobs.claim("discovery"), null);
 });
 
-test("malformed requests cannot create tasks", async (t) => {
-  const { app, post, client } = setup(t);
+test("malformed requests cannot create jobs", async (t) => {
+  const { app, post, jobs } = await setup(t);
   for (const url of [
     "not a URL",
     "file:///local/project",
@@ -89,12 +76,12 @@ test("malformed requests cannot create tasks", async (t) => {
   }
   assert.equal((await post(repoUrl, { "Content-Type": "text/plain" })).status, 415);
   assert.equal((await post("x".repeat(4097))).status, 413);
-  assert.equal((await client.tasks.list()).tasks.length, 0);
+  assert.equal(await jobs.claim("discovery"), null);
 });
 
 test("CORS preflight precedes authentication and only allows configured origins", async (t) => {
   const origin = "https://app.example.com";
-  const { app } = setup(t, { origins: [origin], apiKey: "test-key" });
+  const { app } = await setup(t, { origins: [origin], apiKey: "test-key" });
   const preflight = (origin: string) =>
     app.request("/migrate", {
       method: "OPTIONS",
@@ -109,7 +96,7 @@ test("CORS preflight precedes authentication and only allows configured origins"
 });
 
 test("a configured API key protects migrations and leaves the health check public", async (t) => {
-  const { app, post, client } = setup(t, { apiKey: "test-key" });
+  const { app, post, jobs } = await setup(t, { apiKey: "test-key" });
   const health = await app.request("/health");
   assert.deepEqual(await health.json(), { status: "ok" });
   assert.ok(health.headers.get("X-Request-Id"));
@@ -117,11 +104,12 @@ test("a configured API key protects migrations and leaves the health check publi
   assert.equal((await post()).status, 401);
   assert.equal((await post(repoUrl, { Authorization: "Bearer wrong" })).status, 401);
   assert.equal((await post(repoUrl, { Authorization: "Bearer test-key" })).status, 202);
-  assert.equal((await client.tasks.list()).tasks.length, 1);
+  assert.ok(await jobs.claim("discovery"));
+  assert.equal(await jobs.claim("discovery"), null);
 });
 
 test("request logs omit the bearer token, query string, and repository URL", async (t) => {
-  const { app } = setup(t, { apiKey: "test-key" });
+  const { app } = await setup(t, { apiKey: "test-key" });
   const log = t.mock.method(console, "log", () => {});
   const response = await app.request("/migrate?source=private", {
     method: "POST",
@@ -135,21 +123,20 @@ test("request logs omit the bearer token, query string, and repository URL", asy
   assert.equal(JSON.parse(line).requestId, response.headers.get("X-Request-Id"));
 });
 
-test("Board errors return a generic 502 and a request ID", async () => {
-  const client = board({
-    team: "team_test",
-    fetch: async () =>
-      Response.json({ error: { code: "forbidden", message: "private details" } }, { status: 403 }),
+test("failed database writes return 503 without disclosing the database error", async () => {
+  const app = configureApi(new Hono(), {
+    jobs: {
+      async enqueue() {
+        throw new Error("private details");
+      },
+    },
   });
-  const app = configureApi(new Hono(), { board: client });
   const response = await app.request("/migrate", {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Request-Id": "test-request" },
     body: JSON.stringify({ repoUrl }),
   });
-  assert.equal(response.status, 502);
+  assert.equal(response.status, 503);
   assert.equal(response.headers.get("X-Request-Id"), "test-request");
-  assert.deepEqual(await response.json(), {
-    error: "Could not create the migration task on Vercel Board",
-  });
+  assert.deepEqual(await response.json(), { error: "Migration queue unavailable" });
 });

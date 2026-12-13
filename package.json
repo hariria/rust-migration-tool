@@ -7,7 +7,6 @@
   },
   "scripts": {
     "dev": "turbo run dev",
-    "board:local": "pnpm --filter @rust-migration/api exec vb serve --dir .board --no-open",
     "build": "turbo run build",
     "start": "pnpm --filter @rust-migration/api start",
     "check": "biome check .",
