@@ -1,0 +1,6 @@
+**/.board
+**/.env*
+**/.turbo
+**/dist
+**/node_modules
+**/*.tsbuildinfo

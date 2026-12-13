@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "hono",
+  "buildCommand": "pnpm run build",
+  "outputDirectory": "dist",
+  "git": {
+    "deploymentEnabled": true
+  }
+}

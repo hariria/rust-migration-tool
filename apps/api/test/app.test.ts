@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { board } from "@vercel/board";
 import { local } from "@vercel/board/backend-local";
-import { type AppOptions, createApp } from "../src/app.ts";
+import { Hono } from "hono";
+import { type AppOptions, configureApi } from "../src/api.ts";
 
 const repoUrl = "https://github.com/example/project";
 
@@ -10,7 +11,7 @@ function setup(t: TestContext, options: Omit<AppOptions, "board"> = {}) {
   const backend = local({ memory: true });
   t.after(() => backend.close());
   const client = board({ backend });
-  const app = createApp({ board: client, ...options });
+  const app = configureApi(new Hono(), { board: client, ...options });
   const post = (url = repoUrl, headers: Record<string, string> = {}) =>
     app.request("/migrate", {
       method: "POST",
@@ -140,7 +141,7 @@ test("Board errors return a generic 502 and a request ID", async () => {
     fetch: async () =>
       Response.json({ error: { code: "forbidden", message: "private details" } }, { status: 403 }),
   });
-  const app = createApp({ board: client });
+  const app = configureApi(new Hono(), { board: client });
   const response = await app.request("/migrate", {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Request-Id": "test-request" },
