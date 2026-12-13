@@ -1,5 +1,5 @@
 import { serve } from "@hono/node-server";
-import app, { jobs } from "./app.ts";
+import app, { jobs, localBoard } from "./app.ts";
 
 const port = Number(process.env.PORT ?? 3000);
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -12,7 +12,10 @@ const server = serve({ fetch: app.fetch, port, hostname }, () => {
 });
 
 function shutdown() {
-  server.close(() => jobs?.close());
+  server.close(async () => {
+    jobs?.close();
+    await localBoard?.close();
+  });
 }
 
 process.once("SIGINT", shutdown);

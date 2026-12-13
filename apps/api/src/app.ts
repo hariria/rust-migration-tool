@@ -1,15 +1,21 @@
 import { pathToFileURL } from "node:url";
 import { openJobQueue } from "@rust-migration/jobs";
+import { board } from "@vercel/board";
 import { Hono } from "hono";
 import { configureApi } from "./api.ts";
+import { boardPublisher } from "./board.ts";
 
 const env = process.env;
 const apiKey = env.MIGRATE_API_KEY?.trim();
 const url = env.TURSO_DATABASE_URL?.trim();
 const authToken = env.TURSO_AUTH_TOKEN?.trim();
 const remote = Boolean(env.VERCEL || url || authToken);
+const mode = env.BOARD_MODE ?? (remote || env.NODE_ENV === "production" ? "vercel" : "local");
+if ((mode !== "local" && mode !== "vercel") || (env.VERCEL && mode === "local")) {
+  throw new Error("Use BOARD_MODE=vercel on Vercel or local for development");
+}
 
-if ((remote || env.NODE_ENV === "production") && !apiKey) {
+if ((remote || env.NODE_ENV === "production" || mode === "vercel") && !apiKey) {
   throw new Error("Set MIGRATE_API_KEY before accepting migration requests");
 }
 
@@ -26,9 +32,22 @@ async function connect() {
 }
 
 export const jobs = await connect();
+export const localBoard =
+  mode === "local" ? (await import("@vercel/board/backend-local")).local() : undefined;
+// Preview deployments share the team's identity. Keep them off the live Board.
+const publish =
+  env.VERCEL && env.VERCEL_ENV !== "production"
+    ? undefined
+    : boardPublisher(
+        board(localBoard ? { backend: localBoard } : { name: env.BOARD_NAME, ensure: false }).as(
+          "migration-planner",
+        ),
+        env.BOARD_CHANNEL,
+      );
 
 export default configureApi(new Hono(), {
   jobs,
+  publish,
   origins: env.CORS_ORIGINS?.split(",").map((origin) => origin.trim()),
   apiKey,
 });

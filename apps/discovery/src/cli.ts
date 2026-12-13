@@ -9,14 +9,14 @@ if (!repoUrl) {
 
 try {
   const { document, documentPath, detailsPath } = await discover(repoUrl);
-  const { sent, status } = await sendToPlanning(document);
+  const result = await sendToPlanning(document);
   console.log(
     JSON.stringify({
       documentPath,
       detailsPath,
       summary: document.summary,
-      sent,
-      status: status ?? null,
+      sent: result.sent,
+      status: result.sent ? result.status : null,
     }),
   );
 } catch (error) {

@@ -1,4 +1,8 @@
 **/.board
+apps/discovery/out
+**/__pycache__
+**/*.pyc
+**/*.details.json
 **/*.db
 **/*.db-*
 **/*.sqlite

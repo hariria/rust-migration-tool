@@ -275,6 +275,15 @@ def analyze_repo(
 
     for finfo in files:
         finfo["module_node"] = hierarchy.module_node(finfo)
+        # Keep signatures and docstrings in details. Planning needs the edges
+        # and parity checks, which are not recoverable from usedBy counts.
+        for node in finfo["module_node"]["children"]:
+            unit = by_id[node["id"]]
+            node["dependsOn"] = unit["dependsOn"]
+            if unit["tests"]:
+                node["tests"] = unit["tests"][:20]
+            if unit["hazards"]:
+                node["hazards"] = sorted({h["kind"] for h in unit["hazards"]})
     hierarchy_node = hierarchy.build(files)
 
     frameworks = {

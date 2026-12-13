@@ -6,6 +6,9 @@ export type HierarchyNode = {
   children: HierarchyNode[];
   role?: "test" | "migration";
   id?: string;
+  dependsOn?: string[];
+  tests?: string[];
+  hazards?: string[];
   startLine?: number;
   endLine?: number;
 };

@@ -31,6 +31,10 @@ const schema = [
   )`,
   `CREATE INDEX IF NOT EXISTS jobs_active ON jobs(created_at)
     WHERE status IN ('queued', 'running')`,
+  `CREATE TABLE IF NOT EXISTS job_plans (
+    job_id TEXT PRIMARY KEY NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+    plan TEXT NOT NULL
+  )`,
 ];
 
 // The attempt changes on every claim, including when the same worker restarts.
@@ -52,13 +56,17 @@ export async function openJobQueue(config: { url: string; authToken?: string }) 
   const db = createClient(local ? { ...config, timeout: 5000 } : config);
 
   let ready: Promise<unknown> | undefined;
-  async function execute(sql: string, args: InValue[]) {
+  function initialize() {
     // Share initialization across concurrent requests and retry after connection errors.
     ready ??= db.batch(schema, "write").catch((error) => {
       ready = undefined;
       throw error;
     });
-    await ready;
+    return ready;
+  }
+
+  async function execute(sql: string, args: InValue[]) {
+    await initialize();
     return db.execute({ sql, args });
   }
 
@@ -72,6 +80,22 @@ export async function openJobQueue(config: { url: string; authToken?: string }) 
   }
 
   return {
+    async get(jobId: string) {
+      const { rows } = await execute(
+        `SELECT repo_url, status, plan FROM jobs
+         LEFT JOIN job_plans ON job_plans.job_id = jobs.id WHERE jobs.id = ?`,
+        [jobId],
+      );
+      const row = rows[0];
+      if (!row) return null;
+      return {
+        jobId,
+        repoUrl: String(row.repo_url),
+        status: row.status as Job["status"],
+        plan: row.plan === null ? null : (JSON.parse(String(row.plan)) as unknown),
+      };
+    },
+
     async enqueue(repoUrl: string, key?: string): Promise<Job | null> {
       // A matching retry returns the original job without resetting its state.
       // A conflicting URL skips the update, so RETURNING yields no row.
@@ -127,7 +151,27 @@ export async function openJobQueue(config: { url: string; authToken?: string }) 
       return result.rowsAffected === 1;
     },
 
-    complete: (job: Claim) => finish(job, "completed", null),
+    async complete(job: Claim, plan?: unknown) {
+      if (plan === undefined) return finish(job, "completed", null);
+      await initialize();
+      // changes() refers to the guarded update on this same SQLite transaction.
+      // A stale worker can neither publish a result here nor replace a newer one.
+      const [update] = await db.batch(
+        [
+          {
+            sql: `UPDATE jobs SET status = 'completed', finished_at = unixepoch(), lease_expires_at = NULL
+                WHERE ${ownsClaim}`,
+            args: [job.jobId, job.workerId, job.attempt],
+          },
+          {
+            sql: "INSERT INTO job_plans (job_id, plan) SELECT ?, ? WHERE changes() = 1",
+            args: [job.jobId, JSON.stringify(plan)],
+          },
+        ],
+        "write",
+      );
+      return update?.rowsAffected === 1;
+    },
     fail: (job: Claim, error: string) => finish(job, "failed", error),
     close: () => db.close(),
   };
