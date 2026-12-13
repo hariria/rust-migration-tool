@@ -58,6 +58,19 @@ The API returns `202 Accepted` after SQLite acknowledges the write. The `Locatio
 - While the worker is running, `GET http://127.0.0.1:4200/jobs/:jobId/discovery` serves the raw report from its local output directory. That read-only server is separate from the authenticated API.
 - `GET /health` checks HTTP liveness. The `X-Request-Id` header matches the JSON request log.
 
+### Connect an MCP client
+
+Use Streamable HTTP at `https://rust-migration-tool-api.vercel.app/migrate` or `http://127.0.0.1:3000/migrate` locally. Configure the client's bearer token from `MIGRATE_API_KEY` when authentication is enabled. Browser clients must have an origin in `CORS_ORIGINS`. Keep the API key out of tool arguments.
+
+The same endpoint accepts plain JSON and MCP JSON-RPC. Each MCP request is stateless and has the same 4 KiB limit. No separate MCP process is required.
+
+| Tool                   | Example arguments                                                                           | Result                                                                                                                                           |
+| ---------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `migrate`              | `{"repoUrl":"https://github.com/hariria/rust-migration-tool","idempotencyKey":"example-1"}` | Queues work for Discovery and returns `jobId`, `repoUrl` and `status`. Discovery sends its findings to Planning for publication on Vercel Board. |
+| `get_migration_status` | `{"jobId":"b37ac277-f3d3-4854-9dc8-a4cb4c722b05"}`                                          | Reads the job and its saved `plan`. Use the ID returned by `migrate`.                                                                            |
+
+The optional `idempotencyKey` argument works across MCP and HTTP retries. If a client also sends an `Idempotency-Key` header, the two keys must match. Successful calls include both structured data and its JSON text. Tool errors set `isError` to `true`.
+
 ### Plan a Discovery report
 
 `POST /planning` also accepts the entire [Discovery 0.1 JSON document](apps/discovery/schema.json) as the request body, up to 4 MiB. A valid report goes directly to Planning. This input skips the queue. `?dryRun=true` previews the DAG and returns `board: null`. Dry runs require a report.

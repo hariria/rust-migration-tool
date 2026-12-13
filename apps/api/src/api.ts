@@ -1,4 +1,3 @@
-import type { JobQueue } from "@rust-migration/jobs";
 import type { Context, Hono } from "hono";
 import { bearerAuth } from "hono/bearer-auth";
 import { bodyLimit } from "hono/body-limit";
@@ -7,13 +6,12 @@ import { HTTPException } from "hono/http-exception";
 import { requestId } from "hono/request-id";
 import { secureHeaders } from "hono/secure-headers";
 import type { PublishPlan } from "./board.ts";
+import { handleMcp } from "./mcp.ts";
+import { type MigrationQueue, migrations } from "./migrations.ts";
 import { InvalidReport, planMigration } from "./planner.ts";
-import { parseRepository } from "./repository.ts";
-
-const unavailable = { error: "Migration queue unavailable" };
 
 export type AppOptions = {
-  jobs: Pick<JobQueue, "enqueue" | "get"> | undefined;
+  jobs: MigrationQueue | undefined;
   publish?: PublishPlan;
   origins?: string[];
   apiKey?: string;
@@ -52,11 +50,28 @@ export function configureApi(
     );
   });
   app.use(secureHeaders());
+  app.use("/migrate", async (c, next) => {
+    const origin = c.req.header("Origin");
+    if (origin !== undefined && !origins.includes(origin)) {
+      return c.json({ error: "Origin not allowed" }, 403);
+    }
+    await next();
+  });
   app.use(
     cors({
       origin: origins,
       allowMethods: ["GET", "POST", "OPTIONS"],
-      allowHeaders: ["Content-Type", "Authorization", "Idempotency-Key", "X-Request-Id"],
+      allowHeaders: [
+        "Content-Type",
+        "Authorization",
+        "Idempotency-Key",
+        "X-Request-Id",
+        "MCP-Protocol-Version",
+        "Mcp-Method",
+        "Mcp-Name",
+        "Mcp-Session-Id",
+        "Last-Event-ID",
+      ],
       exposeHeaders: ["X-Request-Id", "Location"],
       maxAge: 600,
     }),
@@ -77,28 +92,15 @@ export function configureApi(
     app.use("/planning/:jobId", auth);
   }
 
-  async function enqueue(c: Context, body: unknown) {
-    const repoUrl = parseRepository(body);
-    if (!repoUrl) {
-      return c.json({ error: "Provide a valid HTTPS repository URL in repoUrl" }, 400);
-    }
-    const key = c.req.header("Idempotency-Key");
-    if (key !== undefined && !/^[\w.:-]{1,128}$/.test(key)) {
-      return c.json({ error: "Invalid Idempotency-Key" }, 400);
-    }
+  function actions(c: Context) {
+    return migrations(jobs, (error) => logError(c, error));
+  }
 
-    if (!jobs) return c.json(unavailable, 503);
-    try {
-      const job = await jobs.enqueue(repoUrl, key);
-      if (!job) {
-        return c.json({ error: "Idempotency-Key already used for another migration" }, 409);
-      }
-      c.header("Location", `/planning/${job.jobId}`);
-      return c.json(job, 202);
-    } catch (error) {
-      logError(c, error);
-      return c.json(unavailable, 503);
-    }
+  async function enqueue(c: Context, body: object) {
+    const job = await actions(c).enqueue(body, c.req.header("Idempotency-Key"));
+    if ("error" in job) return c.json({ error: job.error }, job.status);
+    c.header("Location", `/planning/${job.jobId}`);
+    return c.json(job, 202);
   }
 
   function postJson(
@@ -125,7 +127,16 @@ export function configureApi(
     );
   }
 
-  postJson("/migrate", 4096, enqueue);
+  postJson("/migrate", 4096, async (c, body) => {
+    if ("jsonrpc" in body || "method" in body || c.req.header("Mcp-Method") !== undefined) {
+      return handleMcp(c.req.raw, body, actions(c), !apiKey);
+    }
+    return enqueue(c, body);
+  });
+  app.on(["GET", "DELETE"], "/migrate", (c) => {
+    c.header("Allow", "POST");
+    return c.json({ error: "Method not allowed" }, 405);
+  });
   postJson("/planning", 4 * 1024 * 1024, async (c, body) => {
     const dryRun = c.req.query("dryRun");
     if (dryRun !== undefined && dryRun !== "true" && dryRun !== "false") {
@@ -159,15 +170,9 @@ export function configureApi(
   });
 
   app.get("/planning/:jobId", async (c) => {
-    if (!jobs) return c.json(unavailable, 503);
     c.header("Cache-Control", "no-store");
-    try {
-      const job = await jobs.get(c.req.param("jobId"));
-      return job ? c.json(job) : c.json({ error: "Job not found" }, 404);
-    } catch (error) {
-      logError(c, error);
-      return c.json(unavailable, 503);
-    }
+    const job = await actions(c).get(c.req.param("jobId"));
+    return "error" in job ? c.json({ error: job.error }, job.status) : c.json(job);
   });
 
   app.notFound((c) => c.json({ error: "Route not found" }, 404));
