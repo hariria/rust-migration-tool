@@ -1,0 +1,13 @@
+{
+  "name": "wagtail-routing-demo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node run.mjs",
+    "test": "node --test test.mjs",
+    "report": "node report.mjs"
+  },
+  "dependencies": {
+    "@factory/droid-sdk": "0.12.0"
+  }
+}
