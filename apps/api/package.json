@@ -1,0 +1,20 @@
+{
+  "name": "@rust-migration/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch --env-file-if-exists=.env src/index.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node --env-file-if-exists=.env dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.11",
+    "@vercel/board": "0.80.0",
+    "hono": "5.0.2"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5"
+  }
+}

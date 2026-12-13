@@ -1,0 +1,24 @@
+{
+  "name": "rust-migration-tool",
+  "private": true,
+  "packageManager": "pnpm@9.15.2",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "board:local": "pnpm --filter @rust-migration/api exec vb serve --dir .board --no-open",
+    "build": "turbo run build",
+    "start": "pnpm --filter @rust-migration/api start",
+    "check": "biome check .",
+    "format": "biome format --write .",
+    "lint": "biome lint .",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "turbo": "2.11.14",
+    "typescript": "7.0.2"
+  }
+}
