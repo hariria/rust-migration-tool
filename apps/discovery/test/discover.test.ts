@@ -45,6 +45,20 @@ test("discover writes both documents under the run directory", async (t) => {
   assert.equal(details.units.length, 13);
 });
 
+test("a jobId records the job under the out directory", async (t) => {
+  const outDir = await tempOut(t);
+  const { documentPath } = await discover(repoUrl, {
+    outDir,
+    clone,
+    jobId: "job-123",
+  });
+  const record = JSON.parse(await readFile(join(outDir, "jobs", "job-123.json"), "utf8"));
+  assert.equal(record.jobId, "job-123");
+  assert.equal(record.repoUrl, repoUrl);
+  assert.equal(record.commit, "0000000");
+  assert.equal(record.documentPath, documentPath);
+});
+
 test("the profile hook merges into document.profile", async (t) => {
   const outDir = await tempOut(t);
   const ok = await discover(repoUrl, {

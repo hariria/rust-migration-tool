@@ -1,20 +1,22 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import type { DiscoveryDocument } from "./contract.ts";
 import { runEngine, runProfile } from "./engine.ts";
 import { cloneRepo } from "./repo.ts";
+import { recordJob, resolveOutDir } from "./store.ts";
 
 export type DiscoverOptions = {
   outDir?: string;
   clone?: typeof cloneRepo;
   profile?: typeof runProfile;
+  jobId?: string;
 };
 
 export type DiscoverResult = {
   document: DiscoveryDocument;
   documentPath: string;
   detailsPath: string;
+  outDir: string;
 };
 
 function runDirectoryName(repoUrl: string, commit: string): string {
@@ -30,10 +32,7 @@ export async function discover(
 ): Promise<DiscoverResult> {
   const clone = options.clone ?? cloneRepo;
   const profile = options.profile ?? runProfile;
-  const outDir =
-    options.outDir ??
-    process.env.DISCOVERY_OUT_DIR ??
-    fileURLToPath(new URL("../out", import.meta.url));
+  const outDir = resolveOutDir(options.outDir);
 
   const cloned = await clone(repoUrl);
   const dir = join(outDir, runDirectoryName(repoUrl, cloned.commit));
@@ -55,7 +54,16 @@ export async function discover(
       }
       await writeFile(documentPath, `${JSON.stringify(document, null, 2)}\n`);
     }
-    return { document, documentPath, detailsPath };
+    if (options.jobId !== undefined) {
+      await recordJob(outDir, {
+        jobId: options.jobId,
+        repoUrl,
+        commit: document.source.commit ?? "",
+        generatedAt: document.generatedAt,
+        documentPath,
+      });
+    }
+    return { document, documentPath, detailsPath, outDir };
   } catch (error) {
     await rm(dir, { recursive: true, force: true });
     throw error;

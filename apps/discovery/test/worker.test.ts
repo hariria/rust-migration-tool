@@ -19,6 +19,7 @@ const discoverOk = async () => ({
   document,
   documentPath: "/tmp/discovery.json",
   detailsPath: "/tmp/discovery.details.json",
+  outDir: "/tmp",
 });
 
 const sendOk = async () => ({ sent: true });
@@ -39,13 +40,18 @@ test("a claimed job runs discovery, sends the document and completes", async (t)
   const job = await queue.enqueue(repoUrl, key);
   assert.ok(job);
 
+  let seenOptions: unknown;
   const result = await runOnce({
     queue,
-    discover: discoverOk,
+    discover: async (_repoUrl: string, options?: unknown) => {
+      seenOptions = options;
+      return discoverOk();
+    },
     send: sendOk,
   });
   assert.ok(result);
   assert.equal(result.jobId, job.jobId);
+  assert.deepEqual(seenOptions, { jobId: job.jobId });
   assert.equal(result.repoUrl, repoUrl);
   assert.equal(result.status, "completed");
   assert.equal(result.documentPath, "/tmp/discovery.json");

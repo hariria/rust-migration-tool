@@ -41,7 +41,9 @@ export async function runOnce(options: {
   timer.unref();
 
   try {
-    const { document, documentPath } = await discoverFn(job.repoUrl);
+    const { document, documentPath } = await discoverFn(job.repoUrl, {
+      jobId: job.jobId,
+    });
     await sendFn(document);
     await queue.complete(job);
     return {
