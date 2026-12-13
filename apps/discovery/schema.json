@@ -81,8 +81,8 @@
       "description": "Sorted by file. A file listed here is otherwise ignored."
     },
     "profile": {
-      "description": "Optional profiling output. Null when profiling did not run or failed.",
-      "type": ["object", "null"]
+      "description": "Null from the engine. The worker replaces it with the output of engine/profile.py when DISCOVERY_PROFILE_CMD is set.",
+      "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/profile" }]
     },
     "profileError": {
       "type": "string",
@@ -90,6 +90,92 @@
     }
   },
   "$defs": {
+    "profile": {
+      "type": "object",
+      "description": "Measured cost of one workload, attributed to units. Every number is a measurement; notes says how each was taken.",
+      "required": ["workload", "python", "measuredAt", "totals", "units", "byModule", "notes"],
+      "additionalProperties": false,
+      "properties": {
+        "workload": {
+          "type": "string",
+          "description": "What was run, e.g. the test runner and its labels."
+        },
+        "python": {
+          "type": "string",
+          "description": "Implementation and version that ran the workload, e.g. \"CPython 3.12.2\"."
+        },
+        "measuredAt": {
+          "type": "string",
+          "description": "UTC ISO 8601 timestamp, second precision, Z suffix."
+        },
+        "totals": {
+          "type": "object",
+          "description": "The whole workload, all iterations, measured without a profiler attached.",
+          "required": ["wallMs", "cpuMs", "peakMemoryKb"],
+          "additionalProperties": false,
+          "properties": {
+            "wallMs": { "type": "number", "minimum": 0 },
+            "cpuMs": { "type": "number", "minimum": 0 },
+            "peakMemoryKb": {
+              "type": "number",
+              "minimum": 0,
+              "description": "tracemalloc peak: Python allocations during the workload, not process RSS."
+            }
+          }
+        },
+        "units": {
+          "type": "array",
+          "maxItems": 50,
+          "description": "Units the workload entered, top 50 by selfMs descending. Times come from cProfile and include its overhead.",
+          "items": {
+            "type": "object",
+            "required": ["id", "calls", "selfMs", "cumulativeMs"],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "<file>::<Name>, as in the details document. A class owns its methods."
+              },
+              "calls": { "type": "integer", "minimum": 0 },
+              "selfMs": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Time in the unit's own code, summed over iterations."
+              },
+              "cumulativeMs": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Time in the unit and everything it calls, counted on entry from outside the unit."
+              }
+            }
+          }
+        },
+        "byModule": {
+          "type": "array",
+          "description": "Repo files by selfMs descending, test files included.",
+          "items": {
+            "type": "object",
+            "required": ["file", "selfMs", "pct"],
+            "additionalProperties": false,
+            "properties": {
+              "file": { "type": "string" },
+              "selfMs": { "type": "number", "minimum": 0 },
+              "pct": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100,
+                "description": "Share of all profiled self time, code outside the repo included."
+              }
+            }
+          }
+        },
+        "notes": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "How each number was measured: machine, test and iteration counts, timers."
+        }
+      }
+    },
     "node": {
       "type": "object",
       "required": ["name", "path", "kind", "lines", "children"],
