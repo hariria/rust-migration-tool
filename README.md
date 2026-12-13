@@ -53,7 +53,15 @@ Copy `apps/api/.env.example` to `apps/api/.env` for local configuration, or set 
 | `CORS_ORIGINS`    | Comma-separated browser origins. Defaults to `http://localhost:5173,http://localhost:3000`.                                       |
 | `PORT`            | HTTP port. Defaults to `3000`.                                                                                                    |
 
-In `vercel` mode the service listens on all interfaces. Use HTTPS when exposing it to clients. Send `Authorization: Bearer <MIGRATE_API_KEY>` with each migration request. Keep the [Board credentials](https://vercel.com/docs/board/sdk#authentication) on the server and grant its identity access to create tasks in the destination channel.
+The standalone server listens on all interfaces in `vercel` mode. Use HTTPS when exposing it to clients. Send `Authorization: Bearer <MIGRATE_API_KEY>` with each migration request. Keep the [Board credentials](https://vercel.com/docs/board/sdk#authentication) on the server and grant its identity access to create tasks in the destination channel.
+
+## Deploy to Vercel
+
+The `rust-migration-tool-api` project uses the Hono preset, Node.js 24, and `apps/api` as its root directory. Include files outside that directory so pnpm can use the workspace lockfile. [Vercel's Hono builder](https://vercel.com/docs/frameworks/backend/hono) loads the default export from `dist/app.js` after `pnpm run build`. The standalone server in `src/index.ts` is only for running Node directly.
+
+For automatic deployments, connect `hariria/rust-migration-tool` under the project's Git settings and select `main` as the production branch. Vercel then deploys pushes to `main` to production and creates previews for pushes to other branches.
+
+Configure separate sensitive `MIGRATE_API_KEY` values for Production and Preview. Board uses the deployment's OIDC identity. Keep the SQLite backend for local development. Check [production health](https://rust-migration-tool-api.vercel.app/health) after a deploy without creating a migration task.
 
 ## Workspace commands
 
