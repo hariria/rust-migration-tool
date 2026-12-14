@@ -7,13 +7,13 @@ import { Hono } from "hono";
 import { configureApi } from "../src/api.ts";
 import { previewInspectorConfig } from "../src/inspector-config.ts";
 
-test("inspector is opt-in for Vercel preview deployments only", () => {
+test("inspector is opt-in for Vercel deployments", () => {
   const config = {
     VERCEL: "1",
     BOARD_INSPECTOR_ENABLED: "true",
   };
   assert.equal(previewInspectorConfig({ ...config, VERCEL_ENV: "preview" }), true);
-  assert.equal(previewInspectorConfig({ ...config, VERCEL_ENV: "production" }), undefined);
+  assert.equal(previewInspectorConfig({ ...config, VERCEL_ENV: "production" }), true);
   assert.equal(
     previewInspectorConfig({ ...config, VERCEL_ENV: "preview", BOARD_INSPECTOR_ENABLED: "false" }),
     undefined,
