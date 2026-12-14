@@ -13,7 +13,7 @@
     "format": "biome format --write .",
     "lint": "biome lint .",
     "typecheck": "turbo run typecheck",
-    "test": "turbo run test && node --test demo/test.mjs",
+    "test": "turbo run test && node --test demo/test.mjs apps/execution/verification.test.mjs && bash apps/execution/test-worker.sh",
     "test:demo": "node --test demo/test.mjs"
   },
   "devDependencies": {

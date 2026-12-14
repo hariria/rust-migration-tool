@@ -118,6 +118,8 @@ test("URL to inspection to Board to result works with actual Discovery and an is
   assert.equal(messages.length, plan.tasks.length);
   for (const task of plan.tasks) {
     const message = messages.find((m) => m.message.id === plan.board.taskIds[task.id])?.message;
+    assert.equal(message?.labels?.task_type, task.kind);
+    assert.ok(message?.text.includes(`Verification units: ${JSON.stringify(task.units)}`));
     assert.equal(message?.task?.state, task.kind === "setup" ? "ready" : "waiting");
     assert.deepEqual(
       new Set(message?.task?.needs),

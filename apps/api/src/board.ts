@@ -8,7 +8,7 @@ export function boardPublisher(board: TaskBatches, channel = "migrations") {
       const text = [
         task.title,
         [repoUrl, commit].filter(Boolean).join(" @ "),
-        task.units.length > 1 ? task.units.join(", ") : "",
+        `Verification units: ${JSON.stringify(task.units)}`,
         task.instructions,
       ]
         .filter(Boolean)
@@ -24,6 +24,7 @@ export function boardPublisher(board: TaskBatches, channel = "migrations") {
             : `${text.slice(0, 9900).toWellFormed()}…\n\nSee the saved plan for the full task.`,
         labels: {
           kind: "rust-migration",
+          task_type: task.kind,
           plan_id: plan.planId,
           step: task.id,
           stage: String(task.stage),

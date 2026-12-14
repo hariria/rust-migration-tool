@@ -62,6 +62,8 @@ The migration and planning endpoints are public. Send `Content-Type: application
 
 Anyone who can reach the API can queue repositories or publish tasks to Board. Running workers can spend Factory credits and open pull requests. For a demo, set `BOARD_PLAN` on the execution worker to the plan ID you want it to process.
 
+The [execution verification guide](apps/execution/README.md) describes the adapter contract, retries, Board updates and PR gate. The execution worker requires a configured verifier for each non-setup task.
+
 ### Queue a repository
 
 `POST /migrate` and `POST /planning` accept a single `repoUrl` field and share a queue and idempotency keys.

@@ -246,7 +246,7 @@ export function planMigration(body: unknown): Plan {
   }
   // Exclude generatedAt and profiling noise so a retried worker reuses the plan.
   const planId = createHash("sha256")
-    .update(JSON.stringify([source, ordered]))
+    .update(JSON.stringify(["verification-v1", source, ordered]))
     .digest("hex");
   return { planId, source, tasks: ordered, warnings: sorted(warnings) };
 }
