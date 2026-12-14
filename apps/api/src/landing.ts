@@ -34,7 +34,7 @@ export const landingPage = `<!doctype html>
     .intro { max-width: 515px; margin: 25px 0 0; color: var(--muted); font-size: 16px; line-height: 1.75; }
     .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 34px; }
     .button { display: inline-flex; min-height: 49px; align-items: center; justify-content: center; gap: 11px; padding: 0 19px; font-size: 13px; font-weight: 700; transition: background .2s, color .2s, border-color .2s; }
-    .button-primary { color: var(--ink); background: var(--copper); }
+    .button-primary { color: var(--ink); background: var(--copper); border: 0; cursor: pointer; font-family: inherit; }
     .button-primary:hover { background: var(--paper); }
     .button-secondary { border: 1px solid var(--line); }
     .button-secondary:hover { border-color: var(--paper); }
@@ -81,6 +81,19 @@ export const landingPage = `<!doctype html>
     @media (min-width: 850px) { .hero { grid-template-columns: 1.03fr .97fr; align-items: center; gap: 7%; min-height: 630px; padding: 90px 0; } .metrics { grid-template-columns: 1fr 2fr; align-items: center; } .flow { padding: 38px; } }
     @media (max-width: 480px) { .shell { width: min(100% - 32px, 1360px); } .nav { height: 70px; } .nav-right { gap: 16px; } .nav-link:first-child { display: none; } .hero { padding: 66px 0 56px; gap: 42px; } .diagram { min-height: 350px; } .flow { padding: 30px 14px; } .stage { font-size: 9px; } .figures { gap: 8px; } .figure { padding-left: 10px; } .footer { flex-direction: column; } }
     @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .connector::after, .stage { animation: none !important; } .connector::after { left: 50%; } .stage:last-child { border-color: var(--copper); color: var(--paper); } }
+
+    .connect-panel { max-width: 520px; padding: 20px; margin-top: 18px; border: 1px solid var(--line); background: var(--subtle); }
+    .connect-panel[hidden] { display: none; }
+    .connect-panel label { display: block; margin-bottom: 9px; font-size: 12px; font-weight: 700; }
+    .endpoint-box { display: flex; border: 1px solid var(--line); min-height: 48px; }
+    .endpoint-box input { min-width: 0; width: 100%; padding: 12px; border: 0; background: transparent; color: var(--paper); font: 12px ui-monospace, monospace; }
+    .copy-button { border: 0; border-left: 1px solid var(--line); padding: 0 16px; color: var(--paper); background: var(--subtle); cursor: pointer; font: 700 12px 'DM Sans', sans-serif; }
+    .copy-button:hover { background: var(--line); }
+    .connect-hint { color: var(--muted); font-size: 12px; line-height: 1.6; margin: 10px 0 0; }
+    .copy-status { color: var(--copper); margin: 5px 0 0; font-size: 12px; }
+    .copy-status:empty { display: none; }
+    button:focus-visible, input:focus-visible { outline: 2px solid var(--copper); outline-offset: 3px; }
+    @media (max-width: 480px) { .endpoint-box { flex-direction: column; } .copy-button { border-left: 0; border-top: 1px solid var(--line); min-height: 44px; } }
   </style>
 </head>
 <body>
@@ -88,7 +101,7 @@ export const landingPage = `<!doctype html>
     <header class="nav">
       <a class="brand" href="/" aria-label="Migration Factory home"><span class="brand-mark" aria-hidden="true">M</span><span>migration.factory</span></a>
       <nav class="nav-right" aria-label="Main navigation">
-        <a class="nav-link" href="https://github.com/hariria/rust-migration-tool#connect-an-mcp-client">MCP setup</a>
+        <a class="nav-link" href="#connect-panel" data-open-mcp>MCP setup</a>
         <a class="nav-link github" href="https://github.com/hariria/rust-migration-tool">GitHub <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7 17 17 7M8 7h9v9"/></svg></a>
       </nav>
     </header>
@@ -99,10 +112,16 @@ export const landingPage = `<!doctype html>
           <h1 id="hero-title">Your agent.<br>Python to Rust.<br><span>One connection.</span></h1>
           <p class="intro">Connect your coding agent through MCP. Give it a repository, create a migration plan, and follow the work on the Board.</p>
           <div class="actions">
-            <a class="button button-primary" href="https://github.com/hariria/rust-migration-tool#connect-an-mcp-client">Connect with MCP <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a>
+            <button type="button" class="button button-primary" id="connect-toggle" aria-expanded="false" aria-controls="connect-panel">Connect with MCP <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></button>
             <a class="button button-secondary" href="https://github.com/hariria/rust-migration-tool">Explore the repository</a>
           </div>
-          <p class="micro">Streamable HTTP endpoint: <code>/migrate</code></p>
+          <div class="connect-panel" id="connect-panel" hidden>
+            <label for="mcp-endpoint">MCP server URL</label>
+            <div class="endpoint-box"><input id="mcp-endpoint" readonly value="https://rust-migration-tool-api.vercel.app/migrate"><button class="copy-button" id="copy-endpoint" type="button">Copy</button></div>
+            <p class="copy-status" id="copy-status" role="status"></p>
+            <p class="connect-hint">Paste this URL into a remote Streamable HTTP MCP client.</p>
+          </div>
+          <noscript><p class="micro"><a href="https://github.com/hariria/rust-migration-tool#connect-an-mcp-client">View MCP setup instructions on GitHub</a></p></noscript>
         </div>
         <div class="diagram" role="img" aria-label="Conceptual workflow: a coding agent connects through MCP to the migration factory, which discovers, plans, migrates, and verifies work.">
           <div class="diagram-head"><strong>The migration loop</strong><span>Conceptual flow</span></div>
@@ -121,5 +140,31 @@ export const landingPage = `<!doctype html>
     </main>
     <footer class="footer"><span>Migration Factory · An open-source experiment</span><span>Python to Rust, with evidence.</span></footer>
   </div>
+<script>
+    const toggle = document.getElementById('connect-toggle');
+    const panel = document.getElementById('connect-panel');
+    const endpoint = document.getElementById('mcp-endpoint');
+    const status = document.getElementById('copy-status');
+    function showConnect(open) {
+      panel.hidden = !open;
+      toggle.setAttribute('aria-expanded', String(open));
+    }
+    toggle.addEventListener('click', () => showConnect(panel.hidden));
+    document.querySelectorAll('[data-open-mcp]').forEach((link) => link.addEventListener('click', (event) => {
+      event.preventDefault();
+      showConnect(true);
+      toggle.focus();
+    }));
+    document.getElementById('copy-endpoint').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(endpoint.value);
+        status.textContent = 'Copied.';
+      } catch {
+        endpoint.focus();
+        endpoint.select();
+        status.textContent = 'Select and copy the URL.';
+      }
+    });
+  </script>
 </body>
 </html>`;
