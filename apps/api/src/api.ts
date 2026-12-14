@@ -5,6 +5,7 @@ import { HTTPException } from "hono/http-exception";
 import { requestId } from "hono/request-id";
 import { secureHeaders } from "hono/secure-headers";
 import type { PublishPlan } from "./board.ts";
+import { landingPage } from "./landing.ts";
 import { handleMcp } from "./mcp.ts";
 import { type MigrationQueue, migrations } from "./migrations.ts";
 import { InvalidReport, planMigration } from "./planner.ts";
@@ -77,6 +78,7 @@ export function configureApi(
     }),
   );
 
+  app.get("/", (c) => c.html(landingPage));
   app.get("/health", (c) => c.json({ status: "ok" }));
 
   if (boardInspector) {
