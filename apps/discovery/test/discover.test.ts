@@ -114,7 +114,7 @@ test("sendToPlanning posts the document or does nothing", async (t) => {
       res.writeHead(200).end('{"board":null}');
       return;
     }
-    assert.equal(req.headers.authorization, "Bearer planning-key");
+    assert.equal(req.headers.authorization, undefined);
     let body = "";
     req.on("data", (chunk) => (body += chunk));
     req.on("end", () => {
@@ -129,7 +129,7 @@ test("sendToPlanning posts the document or does nothing", async (t) => {
   assert.ok(address && typeof address === "object");
   const base = `http://127.0.0.1:${address.port}`;
 
-  assert.deepEqual(await sendToPlanning(document, base, "planning-key"), {
+  assert.deepEqual(await sendToPlanning(document, base), {
     sent: true,
     status: 200,
     plan,

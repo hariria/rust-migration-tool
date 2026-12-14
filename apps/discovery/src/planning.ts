@@ -3,7 +3,6 @@ import type { DiscoveryDocument } from "./contract.ts";
 export async function sendToPlanning(
   document: DiscoveryDocument,
   url: string | undefined = process.env.PLANNING_URL,
-  apiKey = process.env.PLANNING_API_KEY?.trim(),
 ): Promise<{ sent: false } | { sent: true; status: number; plan: unknown }> {
   if (!url) return { sent: false };
   const target = new URL(url);
@@ -15,10 +14,7 @@ export async function sendToPlanning(
   }
   const response = await fetch(target, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(apiKey && { Authorization: `Bearer ${apiKey}` }),
-    },
+    headers: { "Content-Type": "application/json" },
     redirect: "error",
     body: JSON.stringify(document),
     signal: AbortSignal.timeout(240_000),

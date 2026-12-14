@@ -14,7 +14,6 @@
         "NODE_ENV",
         "PORT",
         "CORS_ORIGINS",
-        "MIGRATE_API_KEY",
         "BOARD_MODE",
         "BOARD_NAME",
         "BOARD_CHANNEL",
