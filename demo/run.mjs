@@ -13,6 +13,7 @@ const demoRoot = resolve(process.env.DEMO_OUTPUT_DIR || join(root, ".migration-d
 const database = resolve(process.env.DEMO_SQLITE_PATH || join(root, "apps", "api", "migration-jobs.sqlite"));
 const python = process.env.PYTHON || "python";
 const cargo = process.env.CARGO || "cargo";
+const rustc = process.env.RUSTC || "rustc";
 const boardScope = process.env.BOARD_SCOPE;
 const boardChannel = process.env.BOARD_CHANNEL || "migrations";
 
@@ -84,6 +85,14 @@ try {
   const seed = validateCases(JSON.parse(await readFile(join(example, "cases.json"), "utf8")));
   runProcess(python, ["--version"], { cwd: runDir });
   runProcess(cargo, ["--version"], { cwd: runDir });
+  // Check the linker before starting paid agent turns.
+  const probe = join(runDir, "rust-preflight.rs");
+  await writeFile(probe, "fn main() {}\n");
+  try {
+    runProcess(rustc, [probe, "-o", join(runDir, process.platform === "win32" ? "rust-preflight.exe" : "rust-preflight")], { cwd: runDir });
+  } catch (error) {
+    throw new Error(`Rust compiler/linker preflight failed. Check the native C/C++ build tools and linker configuration. ${error.message}`);
+  }
   await import("@factory/droid-sdk/node");
   if (boardScope) {
     boardTask = board(["tasks", "create", boardChannel, `Wagtail routing demo ${runId}`, "--label", "kind=rust-migration"]);

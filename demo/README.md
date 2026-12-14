@@ -12,6 +12,15 @@ npm start
 npm run report
 ```
 
+To check prerequisites and use an existing env file without printing the key:
+
+```bash
+npm run check -- --env-file ../../vercel-sleigh-the-board/.env.local
+npm start -- --env-file ../../vercel-sleigh-the-board/.env.local
+```
+
+The launcher accepts either `FACTORY_API_KEY` or `FACTORY_VERCEL` from that file.
+
 `python` and `cargo` must be on PATH. Override them with `PYTHON` or `CARGO`. Generated Rust and its dependencies run **locally**, so run this only in an environment suitable for executing generated code. A Vercel Sandbox integration is not implemented.
 
 Optional Board updates:
