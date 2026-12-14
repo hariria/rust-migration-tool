@@ -2,6 +2,35 @@
 
 The [Hono API](apps/api/src/api.ts) queues repository URLs in SQLite and turns Discovery reports into a dependency-ordered plan for porting Python to Rust. [Discovery](apps/discovery/src/worker.ts) runs separately. It clones the repository at a specific commit, analyzes its Python syntax without running project code, and posts the report to Planning. Planning publishes tasks with prerequisites to Vercel Board. Writing the Rust code remains a separate step.
 
+## Planned migration workflow
+
+Each repository starts as a parent task. Discovery and planning can split it into related component tasks that move independently through the workflow:
+
+![Migration workflow showing agents, verification retries, human review, Board, and metrics](docs/migration-workflow.jpg)
+
+- **Discover:** Identify components, dependencies, existing tests, and migration candidates.
+- **Plan:** Break the work into tasks, identify dependencies, and choose critical behaviors to test.
+- **Migrate:** Implement each component in Rust.
+- **Test:** Write and run tests, including comparisons with the original Python behavior.
+- **Verification:** Review test results and evidence. If verification fails, return to planning when the approach or tests need revision, or to migration when the Rust implementation needs fixes. Repeat testing and verification after changes.
+
+The planned orchestrator will prioritize tasks based on dependencies: complete prerequisites before the tasks that depend on them, with human overrides. Board will track tasks and their relationships; Factory agents will perform the work. This describes the intended end-to-end workflow; see the sections below for the current implementation.
+
+## Wagtail routing demo
+
+Run in Git Bash with Node 24+, Python 3, Rust/Cargo, and a [Factory API key](https://docs.factory.com/sdk/typescript):
+
+```bash
+cd demo
+npm install
+export FACTORY_API_KEY="your-key"
+export BOARD_SCOPE="your-vercel-team-id" # optional; uses Vercel CLI login
+npm start
+npm run report
+```
+
+The demo models Wagtail's default page routing; it does not run Wagtail itself. It runs generated Rust on the local machine, and the standalone demo is not yet connected to the API job worker, Vercel Sandbox, or a durable workflow. It posts an optional Board task and updates, but does not yet schedule Board dependencies or resume paused runs. See [the demo guide](demo/README.md) for configuration and artifact paths.
+
 ## Run locally
 
 Use Node.js 24 or newer, pnpm 9.15.2, Git and Python 3. From the workspace root, start the API.

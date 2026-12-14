@@ -9,6 +9,7 @@ dist/
 *.sqlite3
 *.sqlite3-*
 .vercel/
+.migration-demo/
 .env
 .env.*
 !.env.example
