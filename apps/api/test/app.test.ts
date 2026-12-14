@@ -145,3 +145,14 @@ test("failed database writes return 503 without disclosing the database error", 
   assert.equal(response.headers.get("X-Request-Id"), "test-request");
   assert.deepEqual(await response.json(), { error: "Migration queue unavailable" });
 });
+
+test("the landing page serves HTML without replacing migration requests", async (t) => {
+  const { app, post } = await setup(t);
+  const response = await app.request("/");
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type") ?? "", /text\/html/);
+  const html = await response.text();
+  assert.match(html, /Connect with MCP/);
+  assert.match(html, /Illustrative figures, not measured results/);
+  assert.equal((await post()).status, 202);
+});
