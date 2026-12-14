@@ -153,6 +153,7 @@ test("the landing page serves HTML without replacing migration requests", async 
   assert.match(response.headers.get("content-type") ?? "", /text\/html/);
   const html = await response.text();
   assert.match(html, /Connect with MCP/);
+  assert.match(html, /href="\/board">Board<\/a>/);
   assert.match(html, /Illustrative figures, not measured results/);
   assert.equal((await post()).status, 202);
 });

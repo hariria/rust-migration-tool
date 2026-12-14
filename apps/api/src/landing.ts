@@ -102,6 +102,7 @@ export const landingPage = `<!doctype html>
       <a class="brand" href="/" aria-label="Migration Factory home"><span class="brand-mark" aria-hidden="true">M</span><span>migration.factory</span></a>
       <nav class="nav-right" aria-label="Main navigation">
         <a class="nav-link" href="#connect-panel" data-open-mcp>MCP setup</a>
+        <a class="nav-link" href="/board">Board</a>
         <a class="nav-link github" href="https://github.com/hariria/rust-migration-tool">GitHub <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7 17 17 7M8 7h9v9"/></svg></a>
       </nav>
     </header>
