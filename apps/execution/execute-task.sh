@@ -1,36 +1,32 @@
 #!/usr/bin/env bash
-# Runs one Board task: a Factory Droid does the work, then cargo decides whether it is done.
-# Start it through: vercel board tasks run ... -- apps/execution/execute-task.sh
 set -euo pipefail
 : "${BOARD_TASK:?BOARD_TASK is not set; run this through 'vercel board tasks run'}"
 here="$(cd "$(dirname "$0")" && pwd)"
 export BOARD_PROFILE="${BOARD_PROFILE:-droid-1}"
 export EXECUTION_WORKDIR="${EXECUTION_WORKDIR:-$here/work/current}"
 mkdir -p "$EXECUTION_WORKDIR"
+rm -f "$EXECUTION_WORKDIR/verification-passed.json"
 
-model_args=()
-if [ -n "${DROID_MODEL:-}" ]; then model_args=(-m "$DROID_MODEL"); fi
-# The plan's verify task ends with the pull request, which open-pr.sh opens once
-# cargo passes; the Droid itself never pushes, so medium is enough for every task.
-# The Board labels do not carry the kind of task, so the planner's title decides.
-auto="${DROID_AUTO:-medium}"
-verify=""
-if vercel board read "$BOARD_TASK" --json 2>/dev/null |
-  grep -qE '^\{"message":\{"id":"[^"]*","channel":"[^"]*","text":"Verify '; then
-  verify=1
-fi
-droid exec --auto "$auto" ${model_args[@]+"${model_args[@]}"} \
-  --cwd "$EXECUTION_WORKDIR" -f "$here/worker.md"
-
-# The command settles the task, not the Droid's own claim.
-if [ -f "$EXECUTION_WORKDIR/rust/Cargo.toml" ]; then
-  (cd "$EXECUTION_WORKDIR/rust" && cargo build && cargo test)
-else
-  echo "No Cargo workspace at $EXECUTION_WORKDIR/rust" >&2
+export VERIFICATION_TASK_JSON="$(vercel board read "$BOARD_TASK" --json)"
+task_info="$(printf '%s' "$VERIFICATION_TASK_JSON" | node "$here/task-kind.mjs")"
+kind="${task_info%%$'\n'*}"
+export VERIFICATION_SOURCE_COMMIT="${task_info##*$'\n'}"
+if [ "$kind" != setup ] && [ -z "${VERIFICATION_ADAPTER:-}" ]; then
+  echo "No verification adapter selected for $kind task" >&2
   exit 1
 fi
-
-# A failed pull request fails the task, so the board shows it instead of a silent pass.
-if [ -n "$verify" ] && [ -z "${SKIP_PR:-}" ]; then
-  "$here/open-pr.sh"
+if [ "$kind" != setup ]; then
+  node "$here/execution-controller.mjs"
+  if [ "$kind" = verify ] && [ -z "${SKIP_PR:-}" ]; then "$here/open-pr.sh"; fi
+else
+  model_args=()
+  if [ -n "${DROID_MODEL:-}" ]; then model_args=(-m "$DROID_MODEL"); fi
+  droid exec --auto "${DROID_AUTO:-medium}" ${model_args[@]+"${model_args[@]}"} \
+    --cwd "$EXECUTION_WORKDIR" -f "$here/worker.md"
+  if [ -f "$EXECUTION_WORKDIR/rust/Cargo.toml" ]; then
+    (cd "$EXECUTION_WORKDIR/rust" && cargo build && cargo test)
+  else
+    echo "No Cargo workspace at $EXECUTION_WORKDIR/rust" >&2
+    exit 1
+  fi
 fi

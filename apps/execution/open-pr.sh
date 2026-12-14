@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Opens the pull request for a finished port: the Cargo workspace goes in as rust/
 # on the branch rust-port/<plan_id>, against the repository the Board task names.
-# execute-task.sh calls it after cargo passes on the plan's verify task.
+# execute-task.sh calls it after the plan's verify task passes.
 # By hand: BOARD_TASK=<id> apps/execution/open-pr.sh   (DRY_RUN=1 stops before the push)
-# Without a Board task: PLAN_ID=<name> REPO_URL=<https url> apps/execution/open-pr.sh
 # PR_REPO=owner/name sends the pull request to another repository, such as a fork.
 set -euo pipefail
 BOARD_TASK="${BOARD_TASK:-}"
@@ -13,6 +12,8 @@ repo="$work/repo"
 rust="${RUST_DIR:-$work/rust}"
 [ -d "$repo/.git" ] || { echo "No clone at $repo" >&2; exit 1; }
 [ -f "$rust/Cargo.toml" ] || { echo "No Cargo workspace at $rust" >&2; exit 1; }
+node "$here/receipt.mjs" check "$work" "$BOARD_TASK" "$(git -C "$repo" rev-parse HEAD)" "$rust"
+verification_scope="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).scope' "$work/verification-passed.json")"
 
 # gh may be logged out while git push works; reuse git's stored GitHub credential.
 if [ -z "${GH_TOKEN:-}" ] && ! gh auth status >/dev/null 2>&1; then
@@ -72,14 +73,14 @@ if [ "$(gh api "repos/$slug" -q .permissions.push)" != "true" ]; then
   push_url="https://github.com/$me/${slug#*/}.git"
   head="$me:$branch"
 fi
-# The branch belongs to this script, so a rerun replaces it.
-git -C "$tree" push --quiet --force "$push_url" "HEAD:refs/heads/$branch"
+git -C "$tree" push --quiet "$push_url" "HEAD:refs/heads/$branch"
 
 body="Rust port produced by the migration pipeline for plan \`$plan_id\`.
 
 - Source commit: \`$commit\`
 ${title:+- Board task: $title
-}- Adds only \`rust/\` ($files); no existing file is changed.
+}- Verified scope: $verification_scope
+- Adds only \`rust/\` ($files); no existing file is changed.
 - \`cargo build\` and \`cargo test\` passed before this was opened:
 
 \`\`\`
