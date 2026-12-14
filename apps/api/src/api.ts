@@ -15,6 +15,7 @@ export type AppOptions = {
   publish?: PublishPlan;
   origins?: string[];
   apiKey?: string;
+  boardInspector?: (request: Request) => Promise<Response>;
 };
 
 function logError(c: Context, error: unknown) {
@@ -33,6 +34,7 @@ export function configureApi(
     publish,
     origins = ["http://localhost:5173", "http://localhost:3000"],
     apiKey,
+    boardInspector,
   }: AppOptions,
 ) {
   app.use(requestId());
@@ -78,6 +80,19 @@ export function configureApi(
   );
 
   app.get("/health", (c) => c.json({ status: "ok" }));
+
+  if (boardInspector) {
+    app.use("/board/*", async (c, next) => {
+      c.header("Cache-Control", "no-store");
+      if (!["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
+        const origin = c.req.header("Origin");
+        if (!origin || origin !== new URL(c.req.url).origin) return c.text("Forbidden", 403);
+      }
+      await next();
+    });
+    app.all("/board", (c) => boardInspector(c.req.raw));
+    app.all("/board/*", (c) => boardInspector(c.req.raw));
+  }
 
   if (apiKey) {
     const unauthorized = { message: { error: "Invalid or missing API key" } };

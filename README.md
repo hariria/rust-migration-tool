@@ -133,6 +133,17 @@ Discovery needs a separate running process with Git and Python. It renews its fi
 
 The `rust-migration-tool-api` Vercel project uses the [Hono preset](https://vercel.com/docs/frameworks/backend/hono), Node.js 24 and `apps/api` as its root. Include files outside that directory for workspace dependencies. The build outputs `dist/app.js`. Connect [Turso Cloud](https://vercel.com/marketplace/tursocloud/database) to Production, configure distinct API keys for Production and Preview, and leave Preview disconnected from production data. Previews can plan dry runs and cannot publish to the hosted Board.
 
+### Board inspector preview
+
+The inspector is disabled by default and cannot be enabled on production deployments. To try it on a Vercel preview, set these environment variables for **Preview only**, then redeploy that preview:
+
+| Variable | Value |
+| --- | --- |
+| `BOARD_INSPECTOR_ENABLED` | `true` |
+| `BOARD_NAME` | Optional existing Board name; omit for the project's team default |
+
+Open `/board` on the preview URL. Anyone with the link can access it and use the inspector. The inspector reads and writes using the deployment's identity, not the visitor's Vercel identity. Grant that preview identity only the Board permissions it needs. Its default Board belongs to the Vercel project's team, so verify the team and Board before sharing the link. Planning in previews still cannot publish to the hosted Board.
+
 For automatic deployments connect `hariria/rust-migration-tool` in the project's Git settings and select `main` as the production branch. Check [production health](https://rust-migration-tool-api.vercel.app/health) after deployment.
 
 ## Workspace commands

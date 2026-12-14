@@ -1,9 +1,11 @@
 import { pathToFileURL } from "node:url";
 import { openJobQueue } from "@rust-migration/jobs";
 import { board } from "@vercel/board";
+import { inspector } from "@vercel/board/inspect";
 import { Hono } from "hono";
 import { configureApi } from "./api.ts";
 import { boardPublisher } from "./board.ts";
+import { previewInspectorConfig } from "./inspector-config.ts";
 
 const env = process.env;
 const apiKey = env.MIGRATE_API_KEY?.trim();
@@ -34,6 +36,10 @@ async function connect() {
 export const jobs = await connect();
 export const localBoard =
   mode === "local" ? (await import("@vercel/board/backend-local")).local() : undefined;
+const previewInspector = previewInspectorConfig(env);
+const inspect = previewInspector
+  ? inspector({ board: board({ name: env.BOARD_NAME, ensure: false }), basePath: "/board" })
+  : undefined;
 // Preview deployments share the team's identity. Keep them off the live Board.
 const publish =
   env.VERCEL && env.VERCEL_ENV !== "production"
@@ -50,4 +56,5 @@ export default configureApi(new Hono(), {
   publish,
   origins: env.CORS_ORIGINS?.split(",").map((origin) => origin.trim()),
   apiKey,
+  boardInspector: inspect,
 });
