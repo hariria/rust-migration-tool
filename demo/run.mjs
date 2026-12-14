@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { differences, fingerprint, maxFailures, parseJson, runCases, runProcess, validateCases } from "./core.mjs";
+import { differences, fingerprint, generateCases, maxFailures, parseJson, runCases, runProcess, validateCases } from "./core.mjs";
 import { verificationLoop } from "./loop.mjs";
 import { initializeMetrics, recordAgentRun } from "./metrics.mjs";
 
@@ -107,9 +107,11 @@ try {
   const analysis = await agent("test-analysis", 1, `Analyze the Python code and existing test inputs below. Identify behavioral cases missing from them and explain each. Do not change code.\n${source}\nExisting cases: ${JSON.stringify(seed)}`);
   await writeFile(join(runDir, "test-analysis.md"), analysis);
   stage = "test-writing";
-  const generated = parseJson(await agent("test-writing", 1, `Return ONLY a JSON array of NEW test inputs, 1 to 20 cases, with fields name, tree, path. Follow the input format in the existing cases. Use unique case names and unique sibling slugs. No expected results.\nPython:\n${source}\nExisting cases:\n${JSON.stringify(seed)}\nAnalysis:\n${analysis}`));
-  if (!Array.isArray(generated) || generated.length > 20) throw new Error("Test writer returned an invalid case list");
-  const cases = validateCases([...seed, ...generated]);
+  const cases = await generateCases(seed, async (attempt, feedback) => {
+    const response = await agent("test-writing", attempt, `Return ONLY a JSON array of NEW test inputs, 1 to 20 cases, with fields name, tree, path. Every page, including root and all nested children, MUST have an integer id, a string slug and a boolean live. Children, when present, must be an array of pages. The path is an array of strings. Use unique case names and unique sibling slugs. No expected results.\nPython:\n${source}\nExisting cases:\n${JSON.stringify(seed)}\nAnalysis:\n${analysis}\nPrevious validation error, if any: ${feedback}`);
+    await writeFile(join(runDir, `generated-cases-${attempt}.txt`), response);
+    return response;
+  });
   const baseline = runCases(python, [join(example, "baseline.py")], cases, { cwd: runDir });
   const baselineHash = fingerprint({ cases, baseline });
   await writeFile(join(runDir, "baseline.json"), JSON.stringify({ cases, expected: baseline, sha256: baselineHash }, null, 2));

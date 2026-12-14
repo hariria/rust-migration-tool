@@ -11,23 +11,42 @@ export function parseJson(text) {
 export function validateCases(cases) {
   if (!Array.isArray(cases) || cases.length === 0 || cases.length > 100) throw new Error("Expected 1 to 100 cases");
   const names = new Set();
-  function page(p, depth = 0) {
-    if (!p || typeof p !== "object" || !Number.isSafeInteger(p.id) || typeof p.slug !== "string" || typeof p.live !== "boolean" || depth > 20) throw new Error("Invalid page");
+  function page(p, depth = 0, location = "tree") {
+    if (!p || typeof p !== "object" || Array.isArray(p)) throw new Error(`${location} must be a page object`);
+    if (!Number.isSafeInteger(p.id)) throw new Error(`${location}.id must be an integer`);
+    if (typeof p.slug !== "string") throw new Error(`${location}.slug must be a string`);
+    if (typeof p.live !== "boolean") throw new Error(`${location}.live must be a boolean`);
+    if (depth > 20) throw new Error(`${location} exceeds the maximum tree depth`);
     const children = p.children ?? [];
-    if (!Array.isArray(children) || children.length > 100) throw new Error("Invalid children");
+    if (!Array.isArray(children) || children.length > 100) throw new Error(`${location}.children must be an array of at most 100 pages`);
     const slugs = new Set();
-    for (const child of children) {
-      page(child, depth + 1);
-      if (slugs.has(child.slug)) throw new Error("Sibling slugs must be unique");
+    for (const [index, child] of children.entries()) {
+      page(child, depth + 1, `${location}.children[${index}]`);
+      if (slugs.has(child.slug)) throw new Error(`${location} has duplicate child slug ${JSON.stringify(child.slug)}`);
       slugs.add(child.slug);
     }
   }
   for (const test of cases) {
     if (!test || typeof test.name !== "string" || !test.name.trim() || names.has(test.name) || !Array.isArray(test.path) || test.path.length > 20 || !test.path.every((x) => typeof x === "string")) throw new Error("Invalid case");
     names.add(test.name);
-    page(test.tree);
+    page(test.tree, 0, `case ${JSON.stringify(test.name)}.tree`);
   }
   return cases;
+}
+
+export async function generateCases(seed, generate, attempts = 3) {
+  let feedback = "";
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    const text = await generate(attempt, feedback);
+    try {
+      const generated = parseJson(text);
+      if (!Array.isArray(generated) || generated.length === 0 || generated.length > 20) throw new Error("Return a JSON array containing 1 to 20 new cases");
+      return validateCases([...seed, ...generated]);
+    } catch (error) {
+      feedback = error.message;
+    }
+  }
+  throw new Error(`Test writer failed to generate valid cases after ${attempts} attempts: ${feedback}`);
 }
 
 export function runProcess(command, args, { cwd, input, timeout = 120000 } = {}) {

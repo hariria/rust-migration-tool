@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DatabaseSync } from "node:sqlite";
-import { differences, fingerprint, maxFailures, parseJson, runCases, validateCases } from "./core.mjs";
+import { differences, fingerprint, generateCases, maxFailures, parseJson, runCases, validateCases } from "./core.mjs";
 import { verificationLoop } from "./loop.mjs";
 import { initializeMetrics, recordAgentRun } from "./metrics.mjs";
 
@@ -12,6 +12,23 @@ test("validates test cases and rejects ambiguous sibling routing", () => {
   assert.equal(validateCases(cases), cases);
   assert.throws(() => validateCases([{ name: "bad", path: [], tree: { ...tree, children: [tree.children[0], tree.children[0]] } }]));
   assert.throws(() => validateCases([cases[0], cases[0]]));
+});
+
+test("retries malformed generated cases with a precise error", async () => {
+  const prompts = [];
+  const generated = await generateCases(cases, async (attempt, feedback) => {
+    prompts.push(feedback);
+    if (attempt === 1) return JSON.stringify([{ name: "new", tree: { id: 1, slug: "" }, path: [] }]);
+    return JSON.stringify([{ name: "new", tree: { id: 1, slug: "", live: true }, path: [] }]);
+  });
+  assert.equal(generated.length, 3);
+  assert.match(prompts[1], /case "new"\.tree\.live must be a boolean/);
+});
+
+test("stops after three invalid fixture responses", async () => {
+  let calls = 0;
+  await assert.rejects(generateCases(cases, async () => { calls++; return "not JSON"; }), /after 3 attempts/);
+  assert.equal(calls, 3);
 });
 
 test("compares meaningful observable values, not JSON key order", () => {
