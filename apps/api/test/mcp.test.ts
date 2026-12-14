@@ -6,7 +6,6 @@ import { Hono } from "hono";
 import { configureApi } from "../src/api.ts";
 
 const repoUrl = "https://github.com/example/project";
-const token = { Authorization: "Bearer test-key" };
 const headers = {
   "Content-Type": "application/json",
   Accept: "application/json, text/event-stream",
@@ -31,7 +30,7 @@ async function connect(
   t.after(() => client.close());
   await client.connect(
     new StreamableHTTPClientTransport(new URL("http://localhost/migrate"), {
-      requestInit: { headers: { ...token, ...extraHeaders } },
+      requestInit: { headers: extraHeaders },
       fetch: async (input, init) => app.fetch(new Request(input, init)),
     }),
   );
@@ -42,7 +41,7 @@ async function connect(
 test("MCP and JSON submissions share one job and expose the same saved plan", async (t) => {
   const jobs = await openJobQueue({ url: "file::memory:" });
   t.after(() => jobs.close());
-  const app = configureApi(new Hono(), { jobs, apiKey: "test-key" });
+  const app = configureApi(new Hono(), { jobs });
   const client = await connect(t, app);
   const { tools } = await client.listTools();
   assert.deepEqual(tools.map((tool) => tool.name).sort(), ["get_migration_status", "migrate"]);
@@ -60,7 +59,7 @@ test("MCP and JSON submissions share one job and expose the same saved plan", as
   assert.deepEqual(queued.structuredContent, { jobId, repoUrl, status: "queued" });
   const retry = await app.request("/migrate", {
     method: "POST",
-    headers: { ...token, ...headers, "Idempotency-Key": idempotencyKey },
+    headers: { ...headers, "Idempotency-Key": idempotencyKey },
     body: JSON.stringify({ repoUrl }),
   });
   assert.equal(retry.status, 202);
@@ -87,7 +86,7 @@ test("MCP and JSON submissions share one job and expose the same saved plan", as
   assert.ok(await jobs.complete(claim, plan));
   const completed = await status();
   assert.deepEqual(completed.structuredContent, { jobId, repoUrl, status: "completed", plan });
-  const response = await app.request(`/planning/${jobId}`, { headers: token });
+  const response = await app.request(`/planning/${jobId}`);
   assert.deepEqual(await response.json(), completed.structuredContent);
 });
 
@@ -112,10 +111,10 @@ test("initialize-based clients can retry by header and receive tool errors", asy
   assert.deepEqual(missing.content, [{ type: "text", text: "Job not found" }]);
 });
 
-test("MCP enforces authentication, origin and method checks before processing requests", async (t) => {
+test("MCP enforces browser origin, local host and method checks", async (t) => {
   const jobs = await openJobQueue({ url: "file::memory:" });
   t.after(() => jobs.close());
-  const app = configureApi(new Hono(), { jobs, apiKey: "test-key" });
+  const app = configureApi(new Hono(), { jobs });
   const body = JSON.stringify({
     jsonrpc: "2.0",
     id: 1,
@@ -128,28 +127,21 @@ test("MCP enforces authentication, origin and method checks before processing re
       headers: { ...headers, ...extra },
       body,
     });
-  assert.equal((await post({})).status, 401);
-  assert.equal((await post({ ...token, Origin: "https://other.example.com" })).status, 403);
+  assert.equal((await post({ Origin: "https://other.example.com" })).status, 403);
+  assert.equal((await post({ Host: "external.example.com" })).status, 403);
   const preflight = await app.request("/migrate", {
     method: "OPTIONS",
     headers: { Origin: "http://localhost:3000", "Access-Control-Request-Method": "POST" },
   });
   assert.match(preflight.headers.get("Access-Control-Allow-Headers") ?? "", /Mcp-Method/i);
   for (const method of ["GET", "DELETE"]) {
-    const response = await app.request("/migrate", { method, headers: token });
+    const response = await app.request("/migrate", { method });
     assert.equal(response.status, 405);
     assert.equal(response.headers.get("Allow"), "POST");
   }
-  const local = configureApi(new Hono(), { jobs });
-  const remote = await local.request("/migrate", {
-    method: "POST",
-    headers: { ...headers, Host: "external.example.com" },
-    body,
-  });
-  assert.equal(remote.status, 403);
   const malformed = await app.request("/migrate", {
     method: "POST",
-    headers: { ...headers, ...token },
+    headers,
     body: JSON.stringify({ jsonrpc: "2.0", repoUrl }),
   });
   assert.equal(malformed.status, 400);

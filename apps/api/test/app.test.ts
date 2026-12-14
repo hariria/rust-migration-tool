@@ -79,9 +79,9 @@ test("malformed requests cannot create jobs", async (t) => {
   assert.equal(await jobs.claim("discovery"), null);
 });
 
-test("CORS preflight precedes authentication and only allows configured origins", async (t) => {
+test("CORS preflight only allows configured origins", async (t) => {
   const origin = "https://app.example.com";
-  const { app } = await setup(t, { origins: [origin], apiKey: "test-key" });
+  const { app } = await setup(t, { origins: [origin] });
   const preflight = (origin: string) =>
     app.request("/migrate", {
       method: "OPTIONS",
@@ -90,26 +90,28 @@ test("CORS preflight precedes authentication and only allows configured origins"
   const allowed = await preflight(origin);
   assert.equal(allowed.status, 204);
   assert.equal(allowed.headers.get("Access-Control-Allow-Origin"), origin);
-  assert.match(allowed.headers.get("Access-Control-Allow-Headers") ?? "", /Authorization/);
+  assert.match(allowed.headers.get("Access-Control-Allow-Headers") ?? "", /Idempotency-Key/);
   const denied = await preflight("https://other.example.com");
   assert.equal(denied.headers.has("Access-Control-Allow-Origin"), false);
 });
 
-test("a configured API key protects migrations and leaves the health check public", async (t) => {
-  const { app, post, jobs } = await setup(t, { apiKey: "test-key" });
+test("public submissions return a job status URL that works without credentials", async (t) => {
+  const { app, post } = await setup(t);
   const health = await app.request("/health");
   assert.deepEqual(await health.json(), { status: "ok" });
   assert.ok(health.headers.get("X-Request-Id"));
   assert.equal(health.headers.get("X-Content-Type-Options"), "nosniff");
-  assert.equal((await post()).status, 401);
-  assert.equal((await post(repoUrl, { Authorization: "Bearer wrong" })).status, 401);
-  assert.equal((await post(repoUrl, { Authorization: "Bearer test-key" })).status, 202);
-  assert.ok(await jobs.claim("discovery"));
-  assert.equal(await jobs.claim("discovery"), null);
+  const response = await post();
+  assert.equal(response.status, 202);
+  const location = response.headers.get("Location");
+  assert.ok(location);
+  const status = await app.request(location);
+  assert.equal(status.status, 200);
+  assert.deepEqual(await status.json(), { ...(await response.json()), plan: null });
 });
 
 test("request logs omit the bearer token, query string, and repository URL", async (t) => {
-  const { app } = await setup(t, { apiKey: "test-key" });
+  const { app } = await setup(t);
   const log = t.mock.method(console, "log", () => {});
   const response = await app.request("/migrate?source=private", {
     method: "POST",

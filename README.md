@@ -58,14 +58,16 @@ Remove `?dryRun=true` to create tasks on the configured Board. For example, the 
 
 ## HTTP API
 
-Send `Content-Type: application/json` with POST requests. When authentication is enabled, send `Authorization: Bearer <MIGRATE_API_KEY>` on both POST routes and on plan lookups. Keep the key on the calling server.
+The migration and planning endpoints are public. Send `Content-Type: application/json` with POST requests. No API key is needed for JSON, MCP or job status lookups.
+
+Anyone who can reach the API can queue repositories or publish tasks to Board. Running workers can spend Factory credits and open pull requests. For a demo, set `BOARD_PLAN` on the execution worker to the plan ID you want it to process.
 
 ### Queue a repository
 
-`POST /planning` accepts a single `repoUrl` field. `POST /migrate` uses the same queue and idempotency keys for compatibility.
+`POST /migrate` and `POST /planning` accept a single `repoUrl` field and share a queue and idempotency keys.
 
 ```sh
-curl -i http://127.0.0.1:3000/planning \
+curl -i http://127.0.0.1:3000/migrate \
   -H 'Content-Type: application/json' \
   -H 'Idempotency-Key: example-1' \
   -d '{"repoUrl":"https://github.com/hariria/rust-migration-tool"}'
@@ -84,12 +86,12 @@ The API returns `202 Accepted` after SQLite acknowledges the write. The `Locatio
 - Use an HTTPS repository URL with an owner and repository name. Nested groups and a `.git` suffix are supported. Omit credentials, query strings and fragments. The URL can be up to 256 characters. The `/migrate` request limit is 4 KiB.
 - Reuse `Idempotency-Key` for retries. A matching retry returns the original job ID and current status. Another URL under the same key returns `409`. Keys accept 1–128 letters, digits, dots, underscores, colons or hyphens. Omit the key for a new job on every submission.
 - `GET /planning/:jobId` returns the job and its `plan`. The plan is null until Discovery records the result. States are `queued`, `running`, `completed` and `failed`. An unknown ID returns `404`. Completion means the plan was published. Board tasks track the actual migration.
-- While the worker is running, `GET http://127.0.0.1:4200/jobs/:jobId/discovery` serves the raw report from its local output directory. That read-only server is separate from the authenticated API.
+- While the worker is running, `GET http://127.0.0.1:4200/jobs/:jobId/discovery` serves the raw report from its local output directory. That read-only server is separate from the Hono API.
 - `GET /health` checks HTTP liveness. The `X-Request-Id` header matches the JSON request log.
 
 ### Connect an MCP client
 
-Use Streamable HTTP at `https://rust-migration-tool-api.vercel.app/migrate` or `http://127.0.0.1:3000/migrate` locally. Configure the client's bearer token from `MIGRATE_API_KEY` when authentication is enabled. Browser clients must have an origin in `CORS_ORIGINS`. Keep the API key out of tool arguments.
+Use Streamable HTTP at `https://rust-migration-tool-api.vercel.app/migrate` or `http://127.0.0.1:3000/migrate` locally. Leave the client's authentication settings empty. Browser clients must have an origin in `CORS_ORIGINS`.
 
 The same endpoint accepts plain JSON and MCP JSON-RPC. Each MCP request is stateless and has the same 4 KiB limit. No separate MCP process is required.
 
@@ -121,26 +123,24 @@ Copy [the API example](apps/api/.env.example) to `apps/api/.env` and [the Discov
 | `SQLITE_PATH`                 | Both      | Local file path relative to `apps/api` or an absolute path. Both processes must use the same file.                                               |
 | `TURSO_DATABASE_URL`          | Both      | Shared Turso database URL for the hosted queue. Vercel never falls back to a temporary file.                                                     |
 | `TURSO_AUTH_TOKEN`            | Both      | Server-side credential for that database. Give Discovery its own read/write token.                                                               |
-| `MIGRATE_API_KEY`             | API       | Required with Turso, hosted Board, Vercel or production mode.                                                                                    |
-| `PLANNING_URL`                | Discovery | Worker callback. Defaults to `http://127.0.0.1:3000/planning` locally. Use `https://rust-migration-tool-api.vercel.app/planning` for production. |
-| `PLANNING_API_KEY`            | Discovery | The callback's bearer key. Set to the API's `MIGRATE_API_KEY`. The hosted worker requires both Planning variables.                               |
+| `PLANNING_URL`                | Discovery | Required with Turso. Use `https://rust-migration-tool-api.vercel.app/planning` in production. Local default is `http://127.0.0.1:3000/planning`. |
 | `BOARD_MODE`                  | API       | Defaults to `local` in development and `vercel` in production or with Turso.                                                                     |
 | `BOARD_NAME`, `BOARD_CHANNEL` | API       | The team's default Board and `migrations` channel unless overridden. Hosted publishing uses the deployment's Vercel identity.                    |
 | `CORS_ORIGINS`                | API       | Comma-separated browser origins. Defaults to `http://localhost:5173,http://localhost:3000`.                                                      |
-| `PORT`                        | API       | Standalone HTTP port. Defaults to `3000`. The server listens on loopback locally and on all interfaces when a key is set.                        |
+| `PORT`                        | API       | Standalone HTTP port. Defaults to `3000`. The server listens on loopback locally and on all interfaces in production.                            |
 
 Discovery needs a separate running process with Git and Python. It renews its five-minute lease every minute and checks ownership before submitting a report. On success, it saves the plan and completes the job in one SQLite transaction. Expired claims become eligible again. Run the worker on a machine suitable for inspecting untrusted repositories.
 
-The `rust-migration-tool-api` Vercel project uses the [Hono preset](https://vercel.com/docs/frameworks/backend/hono), Node.js 24 and `apps/api` as its root. Include files outside that directory for workspace dependencies. The build outputs `dist/app.js`. Connect [Turso Cloud](https://vercel.com/marketplace/tursocloud/database) to Production, configure distinct API keys for Production and Preview, and leave Preview disconnected from production data. Previews can plan dry runs and cannot publish to the hosted Board.
+The `rust-migration-tool-api` Vercel project uses the [Hono preset](https://vercel.com/docs/frameworks/backend/hono), Node.js 24 and `apps/api` as its root. Include files outside that directory for workspace dependencies. The build outputs `dist/app.js`. Connect [Turso Cloud](https://vercel.com/marketplace/tursocloud/database) to Production and leave Preview disconnected from production data. Previews can plan dry runs and cannot publish to the hosted Board.
 
 ### Board inspector
 
 The inspector is disabled by default. To enable it, set these environment variables for the desired Vercel environment, then redeploy:
 
-| Variable | Value |
-| --- | --- |
-| `BOARD_INSPECTOR_ENABLED` | `true` |
-| `BOARD_NAME` | Optional existing Board name; omit for the project's team default |
+| Variable                  | Value                                                             |
+| ------------------------- | ----------------------------------------------------------------- |
+| `BOARD_INSPECTOR_ENABLED` | `true`                                                            |
+| `BOARD_NAME`              | Optional existing Board name; omit for the project's team default |
 
 Open `/board` on the deployment URL. Anyone with the link can access it and use the inspector. The inspector reads and writes using the deployment's identity, not the visitor's Vercel identity. Grant the deployment identity only the Board permissions it needs. Its default Board belongs to the Vercel project's team, so verify the team and Board before sharing the link. Planning in previews still cannot publish to the hosted Board.
 

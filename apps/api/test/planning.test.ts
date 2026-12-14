@@ -16,12 +16,11 @@ import { boardPublisher } from "../src/board.ts";
 import { type Plan, planMigration } from "../src/planner.ts";
 
 const repoUrl = "https://github.com/example/project";
-const auth = { Authorization: "Bearer worker-key" };
 
 function request(body: unknown, extra: Record<string, string> = {}): RequestInit {
   return {
     method: "POST",
-    headers: { "Content-Type": "application/json", ...auth, ...extra },
+    headers: { "Content-Type": "application/json", ...extra },
     body: JSON.stringify(body),
   };
 }
@@ -52,7 +51,6 @@ test("URL to inspection to Board to result works with actual Discovery and an is
   t.after(() => jobs.close());
   const app = configureApi(new Hono(), {
     jobs,
-    apiKey: "worker-key",
     publish: boardPublisher(team),
   });
   const server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" });
@@ -72,10 +70,9 @@ test("URL to inspection to Board to result works with actual Discovery and an is
   assert.deepEqual(await (await post()).json(), job);
   const location = `/planning/${job.jobId}`;
   assert.equal(response.headers.get("Location"), location);
-  assert.equal((await app.request(location)).status, 401);
-  const get = async () => (await app.request(location, { headers: auth })).json();
+  const get = async () => (await app.request(location)).json();
   assert.deepEqual(await get(), { ...job, plan: null });
-  assert.equal((await app.request("/planning/missing", { headers: auth })).status, 404);
+  assert.equal((await app.request("/planning/missing")).status, 404);
 
   const result = await runOnce({
     queue: jobs,
@@ -84,7 +81,7 @@ test("URL to inspection to Board to result works with actual Discovery and an is
         clone: async () => ({ dir, commit: "abcdef0", cleanup: async () => {} }),
         outDir,
       }),
-    send: (report) => sendToPlanning(report, url, "worker-key"),
+    send: (report) => sendToPlanning(report, url),
   });
   assert.equal(result?.status, "completed", result?.error);
   const completed = await get();
@@ -133,13 +130,12 @@ test("dry runs never publish and bad requests have no effects", async () => {
   let calls = 0;
   const app = configureApi(new Hono(), {
     jobs: undefined,
-    apiKey: "worker-key",
     publish: async () => {
       calls++;
       throw new Error("internal details");
     },
   });
-  assert.equal((await app.request("/planning", { method: "POST" })).status, 401);
+  assert.equal((await app.request("/planning", { method: "POST" })).status, 415);
   assert.equal(
     (await app.request("/planning", request(sample, { "Content-Type": "text/plain" }))).status,
     415,

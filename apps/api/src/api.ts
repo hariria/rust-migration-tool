@@ -1,5 +1,4 @@
 import type { Context, Hono } from "hono";
-import { bearerAuth } from "hono/bearer-auth";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
@@ -14,7 +13,7 @@ export type AppOptions = {
   jobs: MigrationQueue | undefined;
   publish?: PublishPlan;
   origins?: string[];
-  apiKey?: string;
+  localOnly?: boolean;
   boardInspector?: (request: Request) => Promise<Response>;
 };
 
@@ -33,7 +32,7 @@ export function configureApi(
     jobs,
     publish,
     origins = ["http://localhost:5173", "http://localhost:3000"],
-    apiKey,
+    localOnly = true,
     boardInspector,
   }: AppOptions,
 ) {
@@ -65,7 +64,6 @@ export function configureApi(
       allowMethods: ["GET", "POST", "OPTIONS"],
       allowHeaders: [
         "Content-Type",
-        "Authorization",
         "Idempotency-Key",
         "X-Request-Id",
         "MCP-Protocol-Version",
@@ -92,19 +90,6 @@ export function configureApi(
     });
     app.all("/board", (c) => boardInspector(c.req.raw));
     app.all("/board/*", (c) => boardInspector(c.req.raw));
-  }
-
-  if (apiKey) {
-    const unauthorized = { message: { error: "Invalid or missing API key" } };
-    const auth = bearerAuth({
-      token: apiKey,
-      noAuthenticationHeader: unauthorized,
-      invalidAuthenticationHeader: unauthorized,
-      invalidToken: unauthorized,
-    });
-    app.use("/migrate", auth);
-    app.use("/planning", auth);
-    app.use("/planning/:jobId", auth);
   }
 
   function actions(c: Context) {
@@ -144,7 +129,7 @@ export function configureApi(
 
   postJson("/migrate", 4096, async (c, body) => {
     if ("jsonrpc" in body || "method" in body || c.req.header("Mcp-Method") !== undefined) {
-      return handleMcp(c.req.raw, body, actions(c), !apiKey);
+      return handleMcp(c.req.raw, body, actions(c), localOnly);
     }
     return enqueue(c, body);
   });
