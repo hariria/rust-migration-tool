@@ -57,5 +57,4 @@ export default configureApi(new Hono(), {
   origins: env.CORS_ORIGINS?.split(",").map((origin) => origin.trim()),
   apiKey,
   boardInspector: inspect,
-  boardInspectorPassword: previewInspector?.password,
 });

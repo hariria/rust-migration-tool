@@ -1,5 +1,4 @@
 import type { Context, Hono } from "hono";
-import { basicAuth } from "hono/basic-auth";
 import { bearerAuth } from "hono/bearer-auth";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
@@ -17,7 +16,6 @@ export type AppOptions = {
   origins?: string[];
   apiKey?: string;
   boardInspector?: (request: Request) => Promise<Response>;
-  boardInspectorPassword?: string;
 };
 
 function logError(c: Context, error: unknown) {
@@ -37,7 +35,6 @@ export function configureApi(
     origins = ["http://localhost:5173", "http://localhost:3000"],
     apiKey,
     boardInspector,
-    boardInspectorPassword,
   }: AppOptions,
 ) {
   app.use(requestId());
@@ -84,14 +81,7 @@ export function configureApi(
 
   app.get("/health", (c) => c.json({ status: "ok" }));
 
-  if (boardInspector && boardInspectorPassword) {
-    const auth = basicAuth({
-      username: "board",
-      password: boardInspectorPassword,
-      realm: "Board preview",
-    });
-    app.use("/board", auth);
-    app.use("/board/*", auth);
+  if (boardInspector) {
     app.use("/board/*", async (c, next) => {
       c.header("Cache-Control", "no-store");
       if (!["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
