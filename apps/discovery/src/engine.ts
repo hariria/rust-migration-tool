@@ -46,8 +46,15 @@ export async function runEngine(
 
 export type ProfileResult = { profile: unknown } | { profileError: string } | undefined;
 
-export async function runProfile(): Promise<ProfileResult> {
-  const spec = process.env.DISCOVERY_PROFILE_CMD;
+export type RouteProfileResult =
+  { routeProfile: unknown } | { routeProfileError: string } | undefined;
+
+/** Runs the JSON-array command in env var `name`; undefined when it is unset. */
+async function runJsonCommand(
+  name: string,
+  placeholders: Record<string, string> = {},
+): Promise<{ value: object } | { error: string } | undefined> {
+  const spec = process.env[name];
   if (!spec) return undefined;
   try {
     const argv: unknown = JSON.parse(spec);
@@ -56,9 +63,12 @@ export async function runProfile(): Promise<ProfileResult> {
       argv.length === 0 ||
       !argv.every((arg) => typeof arg === "string")
     ) {
-      return { profileError: "DISCOVERY_PROFILE_CMD is not a JSON array of strings" };
+      return { error: `${name} is not a JSON array of strings` };
     }
-    const [command, ...args] = argv as [string, ...string[]];
+    const [command, ...args] = (argv as string[]).map((arg) => placeholders[arg] ?? arg) as [
+      string,
+      ...string[],
+    ];
     const { stdout } = await execFileAsync(command, args, {
       cwd: packageDir,
       timeout: 10 * 60 * 1000,
@@ -66,10 +76,29 @@ export async function runProfile(): Promise<ProfileResult> {
     });
     const parsed: unknown = JSON.parse(stdout);
     if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return { profileError: "profile command did not print a JSON object" };
+      return { error: "profile command did not print a JSON object" };
     }
-    return { profile: parsed };
+    return { value: parsed };
   } catch (error) {
-    return { profileError: error instanceof Error ? error.message : String(error) };
+    return { error: error instanceof Error ? error.message : String(error) };
   }
+}
+
+export async function runProfile(): Promise<ProfileResult> {
+  const result = await runJsonCommand("DISCOVERY_PROFILE_CMD");
+  if (result === undefined) return undefined;
+  return "value" in result ? { profile: result.value } : { profileError: result.error };
+}
+
+/** An argument equal to "{repo}" or "{details}" is replaced with that path. */
+export async function runRouteProfile(paths: {
+  repoDir: string;
+  detailsPath: string;
+}): Promise<RouteProfileResult> {
+  const result = await runJsonCommand("DISCOVERY_ROUTE_PROFILE_CMD", {
+    "{repo}": paths.repoDir,
+    "{details}": paths.detailsPath,
+  });
+  if (result === undefined) return undefined;
+  return "value" in result ? { routeProfile: result.value } : { routeProfileError: result.error };
 }

@@ -52,4 +52,6 @@ export type DiscoveryDocument = {
   skippedFiles: { file: string; reason: string }[];
   profile: unknown;
   profileError?: string;
+  routeProfile?: unknown;
+  routeProfileError?: string;
 };

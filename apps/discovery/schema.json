@@ -84,12 +84,112 @@
       "description": "Null from the engine. The worker replaces it with the output of engine/profile.py when DISCOVERY_PROFILE_CMD is set.",
       "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/profile" }]
     },
+    "routeProfile": {
+      "description": "Absent from the engine. The worker sets it to the output of engine/route_profile.py when DISCOVERY_ROUTE_PROFILE_CMD is set.",
+      "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/routeProfile" }]
+    },
+    "routeProfileError": {
+      "type": "string",
+      "description": "Set by the caller when the route profiling step ran and failed."
+    },
     "profileError": {
       "type": "string",
       "description": "Set by the caller when the profiling step ran and failed."
     }
   },
   "$defs": {
+    "routeProfile": {
+      "type": "object",
+      "description": "Measured cost of each route in the original Python. Every number is a measurement; notes says how each was taken.",
+      "required": [
+        "workload",
+        "python",
+        "machine",
+        "measuredAt",
+        "totals",
+        "routes",
+        "skippedRoutes",
+        "notes"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "workload": { "type": "string" },
+        "python": { "type": "string" },
+        "machine": { "type": "string" },
+        "measuredAt": { "type": "string" },
+        "totals": {
+          "type": "object",
+          "required": ["routes", "measured", "skipped", "skippedByReason", "measuredByStatus"],
+          "additionalProperties": false,
+          "properties": {
+            "routes": { "type": "integer" },
+            "measured": { "type": "integer" },
+            "skipped": { "type": "integer" },
+            "skippedByReason": { "type": "object", "additionalProperties": { "type": "integer" } },
+            "measuredByStatus": { "type": "object", "additionalProperties": { "type": "integer" } }
+          }
+        },
+        "routes": {
+          "type": "array",
+          "description": "Sorted by median CPU time, highest first.",
+          "items": {
+            "type": "object",
+            "required": [
+              "pattern",
+              "name",
+              "view",
+              "file",
+              "unitId",
+              "status",
+              "requests",
+              "wallMs",
+              "cpuMs",
+              "peakMemoryKb",
+              "dbQueries",
+              "responseBytes"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "pattern": { "type": "string" },
+              "name": { "type": ["string", "null"] },
+              "view": { "type": "string" },
+              "file": { "type": ["string", "null"] },
+              "unitId": { "type": ["string", "null"] },
+              "status": { "type": "integer" },
+              "requests": { "type": "integer" },
+              "wallMs": { "$ref": "#/$defs/medianMin" },
+              "cpuMs": { "$ref": "#/$defs/medianMin" },
+              "peakMemoryKb": { "type": "number" },
+              "dbQueries": { "type": "integer" },
+              "responseBytes": { "type": "integer" }
+            }
+          }
+        },
+        "skippedRoutes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["pattern", "name", "view", "file", "unitId", "reason"],
+            "additionalProperties": false,
+            "properties": {
+              "pattern": { "type": "string" },
+              "name": { "type": ["string", "null"] },
+              "view": { "type": "string" },
+              "file": { "type": ["string", "null"] },
+              "unitId": { "type": ["string", "null"] },
+              "reason": { "type": "string" }
+            }
+          }
+        },
+        "notes": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "medianMin": {
+      "type": "object",
+      "required": ["median", "min"],
+      "additionalProperties": false,
+      "properties": { "median": { "type": "number" }, "min": { "type": "number" } }
+    },
     "profile": {
       "type": "object",
       "description": "Measured cost of one workload, attributed to units. Every number is a measurement; notes says how each was taken.",

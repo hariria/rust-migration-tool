@@ -138,3 +138,29 @@ test("sendToPlanning posts the document or does nothing", async (t) => {
   await assert.rejects(sendToPlanning(document, `${base}/fail`), /HTTP 500/);
   await assert.rejects(sendToPlanning(document, `${base}/unpublished`), /confirm Board/);
 });
+
+test("the route profile hook gets the clone and details paths", async (t) => {
+  const outDir = await tempOut(t);
+  let seen: { repoDir: string; detailsPath: string } | undefined;
+  const ok = await discover(repoUrl, {
+    outDir,
+    clone,
+    routeProfile: async (paths) => {
+      seen = paths;
+      return { routeProfile: { routes: [] } };
+    },
+  });
+  assert.equal(seen?.detailsPath, ok.detailsPath);
+  assert.ok(seen?.repoDir);
+  assert.deepEqual(ok.document.routeProfile, { routes: [] });
+  const written = JSON.parse(await readFile(ok.documentPath, "utf8"));
+  assert.deepEqual(written, ok.document);
+
+  const failed = await discover(repoUrl, {
+    outDir,
+    clone,
+    routeProfile: async () => ({ routeProfileError: "boom" }),
+  });
+  assert.equal(failed.document.routeProfile, undefined);
+  assert.equal(failed.document.routeProfileError, "boom");
+});

@@ -1,7 +1,7 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { DiscoveryDocument } from "./contract.ts";
-import { runEngine, runProfile } from "./engine.ts";
+import { runEngine, runProfile, runRouteProfile } from "./engine.ts";
 import { cloneRepo } from "./repo.ts";
 import { recordJob, resolveOutDir } from "./store.ts";
 
@@ -9,6 +9,7 @@ export type DiscoverOptions = {
   outDir?: string;
   clone?: typeof cloneRepo;
   profile?: typeof runProfile;
+  routeProfile?: typeof runRouteProfile;
   jobId?: string;
 };
 
@@ -32,6 +33,7 @@ export async function discover(
 ): Promise<DiscoverResult> {
   const clone = options.clone ?? cloneRepo;
   const profile = options.profile ?? runProfile;
+  const routeProfile = options.routeProfile ?? runRouteProfile;
   const outDir = resolveOutDir(options.outDir);
 
   const cloned = await clone(repoUrl);
@@ -51,6 +53,15 @@ export async function discover(
         document.profile = profileResult.profile;
       } else {
         document.profileError = profileResult.profileError;
+      }
+      await writeFile(documentPath, `${JSON.stringify(document, null, 2)}\n`);
+    }
+    const routeResult = await routeProfile({ repoDir: cloned.dir, detailsPath });
+    if (routeResult !== undefined) {
+      if ("routeProfile" in routeResult) {
+        document.routeProfile = routeResult.routeProfile;
+      } else {
+        document.routeProfileError = routeResult.routeProfileError;
       }
       await writeFile(documentPath, `${JSON.stringify(document, null, 2)}\n`);
     }
